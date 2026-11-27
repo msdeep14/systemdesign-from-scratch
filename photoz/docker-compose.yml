@@ -181,8 +181,8 @@ services:
         -retry-join=consul-1
         -retry-join=consul-2
 
-  # Consul client agent: joins the cluster and registers all service health checks.
-  # Mounts the consul/ directory which contains one JSON file per monitored service.
+  # Consul client agent: joins the cluster and registers photoz-app health check,
+  # matching AWS (app nodes only register photoz-app).
   consul-agent:
     image: hashicorp/consul:1.17
     container_name: photoz-consul-agent
@@ -197,29 +197,25 @@ services:
         -retry-join=consul-3
         -config-dir=/consul/config
     volumes:
-      - ./consul:/consul/config
+      - ./consul/local/web.json:/consul/config/web.json:ro
     depends_on:
       - consul-1
       - consul-2
       - consul-3
       - web
-      - db
-      - db-replica
-      - redis-primary
-      - redis-feeds-primary
-      - pgbouncer
-      - kafka
 
   nginx:
     build: ./nginx
     ports:
       - "80:80"
+    environment:
+      - CONSUL_ADDR=consul-agent:8500
     volumes:
       - ./staticfiles:/app/staticfiles
       - ./media:/app/media
     depends_on:
       - web
-      - consul-1
+      - consul-agent
 
   db-replica:
     image: postgres:15

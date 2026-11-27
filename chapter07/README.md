@@ -2,7 +2,7 @@
 
 ## Phase 3A — Consul Cluster (Independent Service Discovery)
 
-Extracts Consul from the co-located Nginx container into a dedicated 3-node Raft cluster. All infrastructure services (app servers, PostgreSQL, Redis, PgBouncer, Kafka) register health checks with this cluster. Nginx uses consul-template to dynamically build its upstream block from live Consul data.
+Extracts Consul from the co-located Nginx container into a dedicated 3-node Raft cluster. App servers register `photoz-app` health checks with this cluster (matching AWS deployment). Nginx uses consul-template to dynamically build its upstream block from live Consul data.
 
 ### What Changed from Baseline
 
@@ -10,20 +10,15 @@ Extracts Consul from the co-located Nginx container into a dedicated 3-node Raft
 |---|---|---|
 | Consul | Sidecar inside Nginx container | 3-node dedicated cluster (`consul-1`, `consul-2`, `consul-3`) |
 | nginx.conf | Static file (`nginx.conf.local`) mounted at startup | Generated at runtime by consul-template from `nginx.conf.ctmpl` |
-| Health checks | Only app server (`photoz-app`) | App + PostgreSQL primary/replica + Redis core + Redis feeds + PgBouncer + Kafka |
-| Consul-template target | `127.0.0.1:8500` (local sidecar) | `consul-1:8500` (external cluster, auto-discovers peers) |
+| Health checks | App server (`photoz-app`) on sidecar Consul | App server (`photoz-app`) on dedicated 3-node Consul cluster |
+| Consul-template target | `127.0.0.1:8500` (local sidecar) | `consul-agent:8500` (local client agent joined to cluster) |
 
-### New Files
+### Service Definition Files
 
 ```
 photoz/consul/
-  web.json          # photoz-app: HTTP check on http://web:8000/
-  db.json           # postgres-primary: TCP check on db:5432
-  db-replica.json   # postgres-replica: TCP check on db-replica:5432
-  redis.json        # redis-primary: TCP check on redis-primary:6379
-  redis-feeds.json  # redis-feeds-primary: TCP check on redis-feeds-primary:6379
-  pgbouncer.json    # pgbouncer: TCP check on pgbouncer:6432
-  kafka.json        # kafka: TCP check on kafka:9092
+  web.json          # AWS host-mode: photoz-app HTTP check on http://localhost:8000/
+  local/web.json    # Local bridge-mode: photoz-app with address=web, HTTP check on http://web:8000/
 ```
 
 ### Deployment Steps
@@ -62,19 +57,19 @@ Expected: a non-empty JSON string like `"172.18.0.20:8300"`. If empty, wait a fe
 
 **Step 4 — Start the Consul client agent**
 
-This container joins the cluster and loads all JSON files from `consul/`. It runs the health checks and reports results back to the cluster.
+This container joins the cluster and loads `consul/local/web.json`. It runs the `photoz-app` health check and reports results back to the cluster.
 
 ```bash
 docker compose up -d consul-agent
 ```
 
-Confirm all services synced:
+Confirm the service synced:
 
 ```bash
 docker compose logs consul-agent | grep "Synced"
 ```
 
-Expected output includes one `Synced service` and one `Synced check` line per JSON file in `consul/`.
+Expected output includes `Synced service: service=photoz-app` and `Synced check: check=web-ping`.
 
 **Step 5 — Recreate Nginx with the rebuilt image**
 
@@ -102,9 +97,7 @@ curl -s http://localhost:8500/v1/catalog/services
 
 Expected service catalog:
 ```
-consul, kafka, pgbouncer, photoz-app,
-postgres-primary, postgres-replica,
-redis-feeds-primary, redis-primary
+consul, photoz-app
 ```
 
 Open the Consul UI: **http://localhost:8500/ui**
@@ -210,6 +203,44 @@ docker compose up -d consul-agent
 curl -s -o /dev/null -w "%{http_code}" http://localhost/
 # Expected: 302
 ```
+
+---
+
+## Phase 3A (AWS) — Dedicated Consul Cluster in Terraform
+
+Separates the Consul server from the Load Balancer EC2 instance (`lb_node`) into a dedicated Auto Scaling Group (`consul.tf`). Both `lb_node` and `app_nodes` run a local `consul-agent` sidecar in `network_mode: host` and join the Consul cluster using AWS EC2 tags (`provider=aws`).
+
+### What Changed for AWS
+
+- **`iaac/aws/terraform/consul.tf`**: Launch Template + Auto Scaling Group (`min = max = desired = var.consul_server_count`) spread across all 3 AZ subnets. Each server runs `hashicorp/consul:1.17` in `-server` mode with `-bootstrap-expect=${var.consul_server_count}` and `-retry-join="provider=aws ..."`.
+- **`iaac/aws/terraform/variables.tf` & `*.tfvars`**: Added `create_consul_cluster`, `consul_instance_type` (`t3.micro`), and `consul_server_count` (`3`).
+- **`iaac/aws/terraform/security.tf`**: Added `photoz-consul-sg` allowing RPC (`8300`), Serf gossip (`8301-8302` TCP/UDP), HTTP API (`8500` from VPC and deployer IP), DNS (`8600`), and SSH (`22`).
+- **`photoz/docker-compose-lb.yml`**: Replaced embedded `consul-server` with `consul-agent` connecting to the Consul cluster via `CONSUL_RETRY_JOIN`. `nginx-router` reads Consul locally at `127.0.0.1:8500` via `CONSUL_ADDR` and mounts `./static:/app/staticfiles:ro`.
+- **`photoz/docker-compose-app.yml`**: Updated `consul-agent` to `hashicorp/consul:1.17`, `restart: always`, `-retry-join=${CONSUL_RETRY_JOIN}`, and `-bind=${NODE_IP}`.
+- **`photoz/consul/web.json` vs `photoz/consul/local/web.json`**: `consul/web.json` omits `"address"` and checks `http://localhost:8000/` so AWS App EC2 nodes register their EC2 private IP. Local Docker Compose mounts `consul/local/web.json` (which uses `"address": "web"` on the bridge network).
+
+### Deploy on AWS
+
+```bash
+cd iaac/aws/terraform
+terraform apply
+```
+
+Wait 2-3 minutes for instances to install Docker and form Raft quorum, then inspect Consul server IPs and open the UI:
+
+```bash
+terraform refresh
+terraform output consul_server_public_ips
+# Open http://<any-consul-public-ip>:8500/ui (port 8500 is open to your public IP)
+```
+
+### What Happens If a Consul EC2 Instance Dies on AWS
+
+1. **Container or process crash**: Docker `--restart always` restarts `consul-server` on the same EC2 instance using `/var/lib/consul` on disk.
+2. **EC2 termination or hardware failure**:
+   - **No downtime**: The surviving 2 of 3 servers maintain Raft quorum (`quorum = 2`). If the dead node was leader, the remaining 2 elect a new leader in 1-3 seconds.
+   - **LB and App stay connected**: `nginx-router` and App service registration talk to their local `consul-agent` (`127.0.0.1:8500`), which already knows all healthy Consul servers via gossip and routes around the dead server.
+   - **Auto-replacement**: Consul Autopilot removes the dead peer from Raft after ~10-15 seconds. Because Consul runs in an AWS Auto Scaling Group (`min = desired = max = 3`), AWS launches a replacement EC2 instance automatically. On boot, `provider=aws` tag auto-join discovers the 2 surviving servers, pulls the Raft snapshot, and Autopilot promotes the replacement back to a Raft voter after 10 seconds.
 
 ---
 

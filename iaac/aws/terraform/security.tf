@@ -305,3 +305,85 @@ locals {
   kafka_controller_sg_id = var.create_security_groups && var.create_kafka_cluster ? aws_security_group.kafka_controller[0].id : ""
   kafka_broker_sg_id     = var.create_security_groups && var.create_kafka_cluster ? aws_security_group.kafka_broker[0].id : ""
 }
+
+resource "aws_security_group" "consul" {
+  count       = var.create_security_groups && var.create_consul_cluster ? 1 : 0
+  name        = "photoz-consul-sg${local.env_suffix}"
+  description = "Allow Consul cluster consensus, gossip, and API traffic"
+  vpc_id      = local.vpc_id
+
+  ingress {
+    description = "Consul Server RPC and Raft within VPC"
+    from_port   = 8300
+    to_port     = 8300
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "Consul Serf LAN and WAN TCP within VPC"
+    from_port   = 8301
+    to_port     = 8302
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "Consul Serf LAN and WAN UDP within VPC"
+    from_port   = 8301
+    to_port     = 8302
+    protocol    = "udp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "Consul HTTP API within VPC"
+    from_port   = 8500
+    to_port     = 8500
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "Consul UI from deployer IP"
+    from_port   = 8500
+    to_port     = 8500
+    protocol    = "tcp"
+    cidr_blocks = [local.my_ip_cidr]
+  }
+
+  ingress {
+    description = "Consul DNS TCP within VPC"
+    from_port   = 8600
+    to_port     = 8600
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "Consul DNS UDP within VPC"
+    from_port   = 8600
+    to_port     = 8600
+    protocol    = "udp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description = "SSH from my IP"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [local.my_ip_cidr]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+locals {
+  consul_sg_id = var.create_security_groups && var.create_consul_cluster ? aws_security_group.consul[0].id : var.existing_consul_sg_id
+}

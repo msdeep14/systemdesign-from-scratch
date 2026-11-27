@@ -263,3 +263,33 @@ variable "kafka_ebs_volume_size" {
   default     = 10
   description = "Size in GB of the dedicated gp3 EBS volume attached to each Kafka Broker"
 }
+
+variable "create_consul_cluster" {
+  type        = bool
+  default     = true
+  description = "Set to true to provision a dedicated Consul server Auto Scaling Group"
+}
+
+variable "consul_instance_type" {
+  type        = string
+  default     = "t3.micro"
+  description = "EC2 instance type for Consul server nodes"
+}
+
+variable "consul_server_count" {
+  type        = number
+  default     = 3
+  description = "Number of Consul server nodes in the Raft cluster (odd number recommended)"
+}
+
+variable "consul_key_name" {
+  type        = string
+  default     = ""
+  description = "Name of the AWS Key Pair for Consul server nodes (defaults to lb_key_name)"
+}
+
+variable "existing_consul_sg_id" {
+  type        = string
+  default     = ""
+  description = "Existing security group ID for Consul servers when create_security_groups is false"
+}

@@ -986,3 +986,37 @@ Extracted Consul from co-located Nginx container into a dedicated 3-node Raft cl
 - **Modified** `nginx/nginx.conf.ctmpl`: Fixed static/media paths, added media location block, added all error page handlers. Removed verbose comments.
 - **Modified** `docker-compose.yml`: Added `consul-1`, `consul-2`, `consul-3` server containers; added `consul-agent` client container with full `depends_on` chain; updated `nginx` service to remove `command` override and `nginx.conf.local` volume mount.
 
+
+## Phase: Chapter 07 Implementation: Consul Cluster AWS Terraform (Date: 2026-11-27, Commit: 9e2d881, Model: Gemini 4)
+
+### Context
+Decoupled Consul Server from the AWS Load Balancer EC2 instance (`lb_node`) into a dedicated Auto Scaling Group across Availability Zones, and fixed AWS vs local compatibility issues in Consul and Nginx configs.
+
+### Decisions Made
+- **ASG for Consul servers (`min = desired = max = 3`)**: Chose `aws_autoscaling_group` (`consul.tf`) with `min_healthy_percentage = 66` and `instance_warmup = 90` instead of static `aws_instance`. Process crashes restart via Docker `--restart always`, and permanent EC2 failure triggers automatic AWS instance replacement without manual `terraform apply`.
+- **AWS Cloud Auto-Join (`provider=aws`)**: Servers and client agents use EC2 `Role` tag discovery (`photoz-consul-server${env_suffix}`) via existing `ec2:DescribeInstances` IAM permissions, avoiding hardcoded IPs that break when ASG replaces a node.
+- **Local `consul-agent` on `lb_node` and `app_nodes`**: Replaced `consul-server` in `docker-compose-lb.yml` with a host-networked `consul-agent` (`-client=127.0.0.1`), and updated `nginx/start.sh` to use `CONSUL_ADDR` (`127.0.0.1:8500` on AWS, `consul-agent:8500` locally). Both `nginx` and App nodes now survive any single Consul server dying.
+- **Fixed Docker bridge IP bind bug (`-bind=${NODE_IP}`)**: Testing showed `GetPrivateInterfaces` can select `docker0`/`br-*` (`172.1x.0.1`) instead of the VPC ENI IP when Docker bridges exist. Explicit `NODE_IP` via default-route lookup guarantees VPC-routable IPs.
+- **Restored AWS compatibility in `consul/web.json` & static mount**: Removed local-only `"address": "web"` from `consul/web.json` (moved local bridge config to `consul/local/web.json`), and aligned `docker-compose-lb.yml` static volume mount to `/app/staticfiles:ro` matching `nginx.conf.ctmpl`.
+
+### Actions Taken
+- **Created** `iaac/aws/terraform/consul.tf` (`aws_launch_template.consul_server`, `aws_autoscaling_group.consul_servers`).
+- **Modified** `iaac/aws/terraform/variables.tf`, `security.tf`, `outputs.tf`, `main.tf`, `destroy.sh`, `README.md`, `terraform.tfvars`, `staging.tfvars`.
+- **Modified** `photoz/docker-compose-lb.yml`, `photoz/docker-compose-app.yml`, `photoz/docker-compose.yml`, `photoz/nginx/start.sh`, `photoz/consul/web.json`.
+- **Created** `photoz/consul/local/web.json`.
+- **Updated** `chapter07/README.md` with AWS deployment and failure recovery behavior.
+
+### Verification
+- `terraform fmt` and `terraform validate` passed (`Success! The configuration is valid.`).
+- `docker compose config` passed for `docker-compose.yml`, `docker-compose-lb.yml`, and `docker-compose-app.yml`.
+- Local `docker compose` stack verified with `nginx` returning `302` and `photoz-app` check `passing` via `consul-agent:8500`.
+
+## Phase: Chapter 07: Local/AWS Consul Service Parity Cleanup (Date: 2026-11-27, Commit: 9e2d881, Model: Gemini 4)
+
+### Context
+Removed the 6 local-only infrastructure health check definitions (db, db-replica, redis, redis-feeds, pgbouncer, kafka) from Consul so local Docker Compose registers the exact same service (`photoz-app`) as AWS deployment.
+
+### Actions Taken
+- **Deleted** `photoz/consul/db.json`, `db-replica.json`, `redis.json`, `redis-feeds.json`, `pgbouncer.json`, `kafka.json`.
+- **Modified** `photoz/docker-compose.yml`: Updated `consul-agent` volume mount and `depends_on` list to only monitor `web` (`consul/local/web.json`).
+- **Updated** `chapter07/README.md` to match `consul` + `photoz-app` parity and `consul-agent:8500` target.

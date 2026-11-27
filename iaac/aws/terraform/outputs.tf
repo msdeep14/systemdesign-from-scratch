@@ -44,7 +44,7 @@ data "aws_instances" "app_nodes" {
     name   = "tag:aws:autoscaling:groupName"
     values = [aws_autoscaling_group.app_nodes.name]
   }
-  
+
   # Ensure we query after the ASG is created
   depends_on = [aws_autoscaling_group.app_nodes]
 }
@@ -97,6 +97,37 @@ output "redis_feeds_replica_private_ips" {
 output "redis_sentinel_private_ips" {
   value       = var.create_redis_sentinel_node ? aws_instance.redis_sentinel_node[*].private_ip : []
   description = "The private IP addresses of the dedicated Redis Sentinel Nodes."
+}
+
+data "aws_instances" "consul_servers" {
+  count = var.create_consul_cluster ? 1 : 0
+
+  filter {
+    name   = "tag:aws:autoscaling:groupName"
+    values = [aws_autoscaling_group.consul_servers[0].name]
+  }
+
+  filter {
+    name   = "instance-state-name"
+    values = ["running", "pending"]
+  }
+
+  depends_on = [aws_autoscaling_group.consul_servers]
+}
+
+output "consul_asg_name" {
+  value       = var.create_consul_cluster ? aws_autoscaling_group.consul_servers[0].name : "N/A"
+  description = "Name of the Auto Scaling Group managing the Consul Server cluster."
+}
+
+output "consul_server_public_ips" {
+  value       = var.create_consul_cluster ? data.aws_instances.consul_servers[0].public_ips : []
+  description = "Public IP addresses of the Consul Server nodes (UI at http://<ip>:8500/ui)."
+}
+
+output "consul_server_private_ips" {
+  value       = var.create_consul_cluster ? data.aws_instances.consul_servers[0].private_ips : []
+  description = "Private IP addresses of the Consul Server nodes."
 }
 
 

@@ -1,23 +1,23 @@
 version: '3.8'
 
 services:
-  consul-server:
-    image: hashicorp/consul:latest
-    # Host networking is strictly required. If we used default Docker bridge networks,
-    # the nodes would register their internal Docker IPs (e.g., 172.18.0.5) with the central server.
-    # Nginx would then try to route traffic to 172.18.0.5, which is unreachable across the physical AWS VPC.
-    # Host mode forces the container to use the EC2 instance's true private IP.
+  consul-agent:
+    image: hashicorp/consul:1.17
     network_mode: "host"
-    command: ["agent", "-server", "-bootstrap-expect=1", "-ui", "-bind={{ GetPrivateInterfaces | attr \"address\" }}", "-client=0.0.0.0"]
+    restart: always
+    command: ["agent", "-retry-join=${CONSUL_RETRY_JOIN}", "-bind=${NODE_IP}", "-client=127.0.0.1"]
 
   nginx-router:
     build: ./nginx
-    # Must use host mode to share localhost with the consul-server, and we drop 'ports: - "80:80"' 
-    # because host mode automatically binds directly to the EC2 instance's port 80.
+    # Host mode shares localhost with consul-agent and binds directly to port 80
     network_mode: "host"
     restart: always
+    environment:
+      - CONSUL_ADDR=127.0.0.1:8500
     volumes:
-      - ./static:/usr/share/nginx/html/static:ro
+      - ./static:/app/staticfiles:ro
+    depends_on:
+      - consul-agent
     logging:
       driver: awslogs
       options:

@@ -1,8 +1,8 @@
 locals {
-  repo_url = "https://github.com/msdeep14/systemdesign-from-scratch.git"
-  env_suffix = terraform.workspace == "default" ? "" : "-${terraform.workspace}"
+  repo_url       = "https://github.com/msdeep14/systemdesign-from-scratch.git"
+  env_suffix     = terraform.workspace == "default" ? "" : "-${terraform.workspace}"
   s3_bucket_name = "${var.s3_bucket_name}${local.env_suffix}"
-  runner_label = terraform.workspace == "default" ? "prod" : terraform.workspace
+  runner_label   = terraform.workspace == "default" ? "prod" : terraform.workspace
 }
 
 data "aws_ami" "ubuntu" {
@@ -284,13 +284,13 @@ EOF
 }
 
 resource "aws_instance" "redis_feeds_node" {
-  count                       = var.create_redis_feeds_node ? 1 : 0
-  ami                         = data.aws_ami.ubuntu.id
-  instance_type               = var.redis_feeds_instance_type
-  subnet_id                   = local.subnet_ids[0]
-  key_name                    = var.db_key_name
-  vpc_security_group_ids      = [local.redis_sg_id]
-  iam_instance_profile        = local.iam_instance_profile
+  count                  = var.create_redis_feeds_node ? 1 : 0
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.redis_feeds_instance_type
+  subnet_id              = local.subnet_ids[0]
+  key_name               = var.db_key_name
+  vpc_security_group_ids = [local.redis_sg_id]
+  iam_instance_profile   = local.iam_instance_profile
 
   lifecycle {
     ignore_changes = [key_name]
@@ -314,13 +314,13 @@ EOF
 }
 
 resource "aws_instance" "redis_feeds_replica" {
-  count                       = var.create_redis_feeds_node ? var.redis_feeds_replica_count : 0
-  ami                         = data.aws_ami.ubuntu.id
-  instance_type               = var.redis_feeds_replica_instance_type
-  subnet_id                   = local.subnet_ids[(count.index + 1) % length(local.subnet_ids)]
-  key_name                    = var.db_key_name
-  vpc_security_group_ids      = [local.redis_sg_id]
-  iam_instance_profile        = local.iam_instance_profile
+  count                  = var.create_redis_feeds_node ? var.redis_feeds_replica_count : 0
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.redis_feeds_replica_instance_type
+  subnet_id              = local.subnet_ids[(count.index + 1) % length(local.subnet_ids)]
+  key_name               = var.db_key_name
+  vpc_security_group_ids = [local.redis_sg_id]
+  iam_instance_profile   = local.iam_instance_profile
 
   lifecycle {
     ignore_changes = [key_name]
@@ -347,13 +347,13 @@ EOF
 }
 
 resource "aws_instance" "redis_sentinel_node" {
-  count                       = var.create_redis_sentinel_node ? var.redis_sentinel_count : 0
-  ami                         = data.aws_ami.al2023_minimal.id
-  instance_type               = var.redis_sentinel_instance_type
-  subnet_id                   = local.subnet_ids[count.index % length(local.subnet_ids)]
-  key_name                    = var.db_key_name
-  vpc_security_group_ids      = [local.redis_sg_id]
-  iam_instance_profile        = local.iam_instance_profile
+  count                  = var.create_redis_sentinel_node ? var.redis_sentinel_count : 0
+  ami                    = data.aws_ami.al2023_minimal.id
+  instance_type          = var.redis_sentinel_instance_type
+  subnet_id              = local.subnet_ids[count.index % length(local.subnet_ids)]
+  key_name               = var.db_key_name
+  vpc_security_group_ids = [local.redis_sg_id]
+  iam_instance_profile   = local.iam_instance_profile
 
   lifecycle {
     ignore_changes = [key_name]
@@ -385,19 +385,19 @@ bind 0.0.0.0
 protected-mode no
 dir /var/lib/redis
 
-%{ if var.create_redis_node ~}
+%{if var.create_redis_node~}
 sentinel monitor ${var.redis_master_name} ${try(aws_instance.redis_node[0].private_ip, "")} 6379 2
 sentinel down-after-milliseconds ${var.redis_master_name} 3000
 sentinel failover-timeout ${var.redis_master_name} 5000
 sentinel parallel-syncs ${var.redis_master_name} 1
-%{ endif ~}
+%{endif~}
 
-%{ if var.create_redis_feeds_node ~}
+%{if var.create_redis_feeds_node~}
 sentinel monitor ${var.redis_feeds_master_name} ${try(aws_instance.redis_feeds_node[0].private_ip, "")} 6379 2
 sentinel down-after-milliseconds ${var.redis_feeds_master_name} 3000
 sentinel failover-timeout ${var.redis_feeds_master_name} 5000
 sentinel parallel-syncs ${var.redis_feeds_master_name} 1
-%{ endif ~}
+%{endif~}
 SENTINEL
 
 chown redis:redis /etc/redis/sentinel.conf
@@ -462,7 +462,8 @@ cd /home/ubuntu/systemdesign-from-scratch/photoz
 chmod +x configure_dependencies.sh
 sudo ./configure_dependencies.sh
 
-LOCAL_IP=$(hostname -I | awk '{print $1}')
+LOCAL_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+LOCAL_IP=$${LOCAL_IP:-$(hostname -I | awk '{print $1}')}
 cat <<-ENV > .env
 POSTGRES_DB=bses
 POSTGRES_USER=postgres
@@ -477,7 +478,7 @@ POSTGRES_HOST=${var.create_db_node ? aws_instance.db_node[0].private_ip : var.ex
 REPLICA_DB_HOSTS=${var.db_replica_count > 0 ? join(",", aws_instance.db_replica[*].private_ip) : ""}
 REPLICA_DB_PORT=6432
 ENV_SUFFIX=${local.env_suffix}
-CONSUL_SERVER_IP=${aws_instance.lb_node.private_ip}
+CONSUL_RETRY_JOIN=${local.consul_auto_join}
 NODE_IP=$LOCAL_IP
 REDIS_SENTINELS=${local.redis_sentinels}
 REDIS_MASTER_NAME=${var.redis_master_name}
@@ -509,7 +510,7 @@ resource "aws_autoscaling_group" "app_nodes" {
   max_size            = var.app_max_size
   min_size            = var.app_min_size
 
-  depends_on = [aws_cloudwatch_log_group.app_logs]
+  depends_on = [aws_cloudwatch_log_group.app_logs, aws_autoscaling_group.consul_servers]
 
   launch_template {
     id      = aws_launch_template.app_node.id
@@ -596,7 +597,7 @@ resource "aws_instance" "lb_node" {
 
   user_data_replace_on_change = true
 
-  depends_on = [aws_cloudwatch_log_group.lb_logs]
+  depends_on = [aws_cloudwatch_log_group.lb_logs, aws_autoscaling_group.consul_servers]
 
   user_data = <<-EOF
 #!/bin/bash
@@ -618,11 +619,13 @@ cd /home/ubuntu/systemdesign-from-scratch/photoz
 chmod +x configure_dependencies.sh
 sudo ./configure_dependencies.sh
 
-LOCAL_IP=$(hostname -I | awk '{print $1}')
+LOCAL_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+LOCAL_IP=$${LOCAL_IP:-$(hostname -I | awk '{print $1}')}
 cat <<ENV > .env
 AWS_REGION=${var.aws_region}
 NODE_IP=$LOCAL_IP
 ENV_SUFFIX=${local.env_suffix}
+CONSUL_RETRY_JOIN=${local.consul_auto_join}
 ENV
 
 docker compose -f docker-compose-lb.yml up -d

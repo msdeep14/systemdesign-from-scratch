@@ -16,17 +16,19 @@ The Terraform setup provisions exactly what is documented in the deployment guid
 | **`security.tf`** | Creates strict, decoupled Security Groups. Automatically fetches your local machine's IP to lock down port 22 (SSH). Routes Port 80 to the Load Balancer, Port 8000 strictly from LB to App nodes, and Port 5432 strictly from App to DB node. |
 | **`iam.tf`** | Creates an AWS IAM Role with `CloudWatchLogsFullAccess` and an Instance Profile, automatically attaching it to all EC2 instances to enable native distributed logging. |
 | **`main.tf`** | The core orchestration file. Provisions 1 DB Node, 2 App Nodes, and 1 LB Node using Ubuntu 26.04. Automatically injects `user_data` shell scripts on boot to install Docker, generate `.env` files with the dynamic private IPs, configure Nginx, and launch the clusters. |
-| **`outputs.tf`** | Exposes the public IP address of the newly provisioned Load Balancer directly to your console after `terraform apply` finishes. |
+| **`consul.tf`** | Provisions a dedicated 3-node Consul Server Auto Scaling Group across subnets/AZs using AWS EC2 tag auto-join (`provider=aws`) for Raft consensus and self-healing replacement. |
+| **`outputs.tf`** | Exposes the public IP address of the newly provisioned Load Balancer and Consul UI endpoints directly to your console after `terraform apply` finishes. |
 | **`destroy.sh`** | A custom bash wrapper around `terraform destroy` that accepts flags (e.g., `--skip-vpc`) to safely untrack base infrastructure from the state file, allowing for targeted teardowns to save costs without destroying persistent foundations. |
 | **`terraform.tfvars`** | A local (git-ignored) configuration file where you define your secure passwords, existing SSH key names, and S3 credentials. |
 
 ### Automated Bootstrapping (`user_data`) & Service Discovery
 This happens via EC2 `user_data` scripts and Consul Service Discovery. Terraform automatically:
-1. Installs Docker using `configure_dependencies.sh`.
-2. Provisions the **Load Balancer Node first**. It boots up Nginx and a **Consul Server** central registry.
-3. Provisions the **App Nodes** next. It generates `.env` files dynamically, passing the **Load Balancer's Private IP** (`CONSUL_SERVER_IP`) to the App nodes.
-4. Starts the respective `docker-compose-*.yml` files. 
-5. As App Nodes boot, their local **Consul Agents** automatically connect to the LB Node and register the Django application. **Consul Template** running on the LB node immediately detects this and automatically rewrites the Nginx configuration to include the new App Node IPs.
+1. Installs Docker using `configure_dependencies.sh` (or direct Docker CE setup on Consul/Kafka nodes).
+2. Provisions the dedicated **Consul Server Cluster** (Auto Scaling Group, default 3 nodes across 3 AZs) using AWS tag auto-join (`Role = photoz-consul-server`).
+3. Provisions the **Load Balancer Node** running `nginx-router` and a local `consul-agent` sidecar (`127.0.0.1:8500`) that joins the Consul cluster via AWS tags.
+4. Provisions the **App Nodes** (Auto Scaling Group), passing `CONSUL_RETRY_JOIN` and `NODE_IP` into `.env`.
+5. Starts the respective `docker-compose-*.yml` files.
+6. As App Nodes boot, their local **Consul Agents** join the Consul Server cluster via AWS tags and register `photoz-app`. The Load Balancer's local **Consul Agent** shares cluster state via Serf gossip, and **Consul Template** rewrites the Nginx upstream configuration automatically.
 
 ## Prerequisites
 
@@ -100,6 +102,11 @@ terraform -v
    redis_replica_count         = 3
    redis_replica_instance_type = "t3.micro"
    redis_master_name           = "mymaster"
+
+   # Consul Cluster Configuration
+   create_consul_cluster = true
+   consul_instance_type  = "t3.micro"
+   consul_server_count   = 3
 
    # --- Optional Existing Database Override ---
    # If you used ./destroy.sh --skip-db to preserve a database node:
@@ -181,4 +188,11 @@ The Terraform module provisions high-availability Redis Sentinel:
 - **Redis Replica Nodes**: Configurable via `redis_replica_count` (default 3) and `redis_replica_instance_type` (default `t3.micro`), distributed across Availability Zones.
 - **Sentinel Quorum**: Exactly 3 Sentinels run across 3 Availability Zones (Primary, Replica 1, Replica 2) with quorum 2. Additional replicas (Replica 3+) serve read traffic without running redundant Sentinel processes.
 - **Service Discovery**: App nodes receive `REDIS_SENTINELS` via `.env`, discovering the current master for writes and replicas for reads directly without proxy overhead.
+
+## Consul Cluster High Availability
+
+The Terraform module extracts Consul from the Load Balancer into a dedicated cluster:
+- **Consul Server ASG**: Managed by `aws_autoscaling_group.consul_servers` with `min_size = max_size = desired_capacity = var.consul_server_count` across Availability Zones.
+- **AWS Cloud Auto-Join**: Servers and client agents discover each other using `provider=aws` EC2 instance tags (`Role = photoz-consul-server`), enabled by `ec2:DescribeInstances` in the IAM instance profile.
+- **Instance Failure Recovery**: If a Consul container crashes, Docker `--restart always` restarts it on the host. If an EC2 instance dies or is terminated, the remaining 2 servers hold Raft quorum while the Auto Scaling Group launches a replacement EC2 instance that auto-joins and receives the Raft snapshot from the leader. Local `consul-agent` sidecars on both the Load Balancer and App Nodes track all healthy servers via gossip and continue routing without interruption.
 

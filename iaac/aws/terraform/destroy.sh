@@ -52,6 +52,7 @@ if [ "$SKIP_SG" = true ]; then
   terraform state rm 'aws_security_group.lb[0]' || true
   terraform state rm 'aws_security_group.app[0]' || true
   terraform state rm 'aws_security_group.db[0]' || true
+  terraform state rm 'aws_security_group.consul[0]' || true
 fi
 
 if [ "$SKIP_DB" = true ]; then

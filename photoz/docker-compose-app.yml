@@ -31,13 +31,12 @@ services:
       - REPLICA_DB_PORT=6432
 
   consul-agent:
-    image: hashicorp/consul:latest
-    # Host networking is strictly required so the agent registers the true EC2 Private IP
-    # with the Load Balancer, rather than an unreachable internal Docker IP like 172.18.0.5.
+    image: hashicorp/consul:1.17
     network_mode: "host"
+    restart: always
     volumes:
       - ./consul/web.json:/consul/config/web.json:ro
-    command: ["agent", "-retry-join=${CONSUL_SERVER_IP}", "-bind={{ GetPrivateInterfaces | attr \"address\" }}"]
+    command: ["agent", "-retry-join=${CONSUL_RETRY_JOIN}", "-bind=${NODE_IP}"]
 
   consumers:
     build: .
