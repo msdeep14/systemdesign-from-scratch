@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "postgres-primary",
+    "address": "db",
+    "port": 5432,
+    "check": {
+      "id": "db-tcp",
+      "name": "PostgreSQL Primary TCP",
+      "tcp": "db:5432",
+      "interval": "10s",
+      "timeout": "2s"
+    }
+  }
+}

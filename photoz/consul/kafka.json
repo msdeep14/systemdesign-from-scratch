@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "kafka",
+    "address": "kafka",
+    "port": 9092,
+    "check": {
+      "id": "kafka-tcp",
+      "name": "Kafka TCP",
+      "tcp": "kafka:9092",
+      "interval": "15s",
+      "timeout": "3s"
+    }
+  }
+}

@@ -21,14 +21,30 @@ This document contains guidelines on AI agent response generation, coding standa
 * **NEVER AUTO-COMMIT**: You must never run `git commit` automatically on behalf of the user. Your role is to make the code changes and then stop. The user will review the code manually and then add the commit themselves. Do not manage the git history.
 
 ## Coding Standards
+
+Before writing, read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break. Extra features are not scope.
+
+Take the first option that fully works:
+1. Does it need to exist? Skip features nobody asked for.
+2. Already in this codebase? Use it the way the surrounding code does.
+3. Standard library or platform feature? Use it.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
 - **Keep it Simple & Direct**: Do not over-engineer. Do not abstract for the sake of abstraction. If a feature can be implemented cleanly in 10 lines instead of 100, choose the 10-line approach.
-- **Strict Scope**: Do not add features or "future-proofing" abstractions that are not explicitly required for the current version.
-- **Self-Documenting Code**: Avoid unnecessary comments. Code structure, method names, class names, and database schemas should be self-explanatory. Only add comments for highly complex logic.
+- **Strict Scope**: Do not add features or "future-proofing" abstractions that are not explicitly required for the current version. Deletion beats addition.
+- **Self-Documenting Code**: Avoid unnecessary comments. Code structure, method names, class names, and database schemas should be self-explanatory. Comment only the why the code cannot show, in one line.
 - **Ask for Clarification**: Do not make blind assumptions. If the user's request is ambiguous or underspecified, stop and ask for clarification.
+- **Bug fix discipline**: Before editing, grep every caller of the function you touch. Fix the root cause once in the shared code, not at every call site.
+- **Tests**: New non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script) needs one small test or assert-based self-check. Trivial changes need none.
+- **Shortcuts**: A known shortcut gets a comment: `shortcut: <the limit>, <when to upgrade>`.
 - **No emojis in code**: Don't use any emojis in the code or print statements for debugging. Keep it in plain simple english.
 - **Crisp Documentation**: Whether generating a README, execution log, or implementation plan, documentation MUST be crisp and to the point. Do not be overly verbose.
-- **Plain English only**: Use simple, direct language in all code comments, documentation, and README files. No idioms (e.g. "death by a thousand cuts"), no metaphors, no fancy vocabulary. Write so that a non-native English speaker can understand immediately.
+- **Plain English only**: Use simple, direct language in all code comments, documentation, and README files. No idioms, no metaphors, no fancy vocabulary. Write so that a non-native English speaker can understand immediately.
 - **No Inline Imports**: Do not use imports inside functions. All imports should be at the top of the file.
+
+Never cut: validation at trust boundaries, error handling that prevents data loss, security, or anything the user explicitly asked for.
 
 ## Passwords and Secrets (CRITICAL)
 * NEVER hardcode any passwords or secrets in the code.

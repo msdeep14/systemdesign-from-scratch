@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "postgres-replica",
+    "address": "db-replica",
+    "port": 5432,
+    "check": {
+      "id": "db-replica-tcp",
+      "name": "PostgreSQL Replica TCP",
+      "tcp": "db-replica:5432",
+      "interval": "10s",
+      "timeout": "2s"
+    }
+  }
+}

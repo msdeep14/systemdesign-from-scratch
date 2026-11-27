@@ -949,7 +949,7 @@
     *   Preserved `redis_client` test override hook in `photos/services.py` ensuring full backwards compatibility with existing mocked unit tests in `test_likes_scalability.py`.
     *   All 6 pre-commit hooks (`ruff`, `ruff-format`, `pylint` 10.00/10, `import-linter`, `drift-check`, `calm-validate`) and all 28 unit tests passed cleanly.
 
-## Phase: Redis Feeds High Availability Sentinel & AWS Terraform (Date: 2026-10-30, Commit: Pending, Model: Gemini 3.8 Flash High)
+## Phase: Redis Feeds High Availability Sentinel & AWS Terraform (Date: 2026-10-30, Commit: 3bb8682, Model: Gemini 3.8 Flash High)
 *   **Rationale**: High-traffic newsfeed timeline caches require High Availability and automated failover matching the core cache cluster. In AWS production, to eliminate failure coupling between cache workloads, provision a dedicated 3-node Sentinel quorum using lightweight Amazon Linux 2023 Minimal (`t3.nano`) with swap configured to eliminate memory pressure, remove colocated Sentinels from Core Redis instances, and monitor both Core and Feeds master groups simultaneously.
 *   **Actions**:
     *   Updated `photoz/bses/settings.py`: Added support for Sentinel-monitored feeds deployment via `REDIS_FEEDS_MASTER_NAME`, `REDIS_FEEDS_SENTINELS_ENV`, and `REDIS_DEPLOYMENTS["feeds"]` with fallback to `REDIS_FEEDS_URL`.
@@ -966,10 +966,23 @@
     *   All quality checks (`ruff check`, `ruff format --check`, `pylint` 10.00/10, `import-linter`, `drift-analyzer`, `calm-validate`) and all 28 Django unit tests passed cleanly.
 
 
+## Phase: Chapter 07 Implementation: Consul Cluster (Date: 2026-11-26, Commit: Pending, Model: Claude Sonnet 4.6 (Thinking))
 
+### Context
+Extracted Consul from co-located Nginx container into a dedicated 3-node Raft cluster. Nginx now reads backend health from the external cluster via consul-template.
 
+### Decisions Made
+- **3-node cluster, `bootstrap-expect=3`**: Requires all 3 to form quorum. Tolerates 1 failure (quorum=2). Using Consul `1.17` (official image).
+- **Consul client agent container (`consul-agent`)**: Runs as a non-server client, joins the cluster, and loads all JSON service definitions from the mounted `consul/` directory. This is cleaner than registering via HTTP API calls in the web startup command.
+- **Health check URL fix**: `web.json` changed from `http://localhost:8000/` to `http://web:8000/` with `Host: localhost` header. The old URL was `localhost` from the Consul container's perspective — it would have checked the consul container itself, not the app. The `Host` header satisfies Django's `ALLOWED_HOSTS` check (`localhost` is in the default).
+- **Nginx command override removed**: The docker-compose `command: ["nginx", "-g", "daemon off;"]` override bypassed consul-template. Removing it lets the Dockerfile `CMD` run `start.sh`, which starts both Nginx and consul-template.
+- **consul-template addr**: `start.sh` now points to `consul-1:8500`. After the initial connection, the consul client SDK auto-discovers all 3 cluster members via gossip, so pointing to one node is sufficient for HA.
+- **ctmpl static/media paths fixed**: `nginx.conf.ctmpl` paths updated to `/app/staticfiles/` and `/app/media/` to match actual volume mounts. Added missing `location /media/` block and all error page handlers.
 
-
-
-
+### Actions Taken
+- **Modified** `consul/web.json`: Updated `address`, health check URL, added `Host` header.
+- **Created** `consul/db.json`, `consul/db-replica.json`, `consul/redis.json`, `consul/redis-feeds.json`, `consul/pgbouncer.json`, `consul/kafka.json`: TCP health checks for all infrastructure services.
+- **Modified** `nginx/start.sh`: Changed `-consul-addr` from `127.0.0.1:8500` to `consul-1:8500`.
+- **Modified** `nginx/nginx.conf.ctmpl`: Fixed static/media paths, added media location block, added all error page handlers. Removed verbose comments.
+- **Modified** `docker-compose.yml`: Added `consul-1`, `consul-2`, `consul-3` server containers; added `consul-agent` client container with full `depends_on` chain; updated `nginx` service to remove `command` override and `nginx.conf.local` volume mount.
 

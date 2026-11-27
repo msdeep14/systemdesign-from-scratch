@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "redis-primary",
+    "address": "redis-primary",
+    "port": 6379,
+    "check": {
+      "id": "redis-primary-tcp",
+      "name": "Redis Core Primary TCP",
+      "tcp": "redis-primary:6379",
+      "interval": "10s",
+      "timeout": "2s"
+    }
+  }
+}

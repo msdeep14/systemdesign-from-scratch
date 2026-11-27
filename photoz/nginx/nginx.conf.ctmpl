@@ -1,21 +1,13 @@
 upstream photoz_web {
     least_conn;
-    
-    # Consul Template dynamically queries the local Consul Server for all healthy instances 
-    # registered under the "photoz-app" service name.
+
+    # Consul Template queries the external Consul cluster for all healthy
+    # instances registered under the "photoz-app" service name.
     {{- range service "photoz-app" }}
-    
-    # For every healthy node found, it generates a valid Nginx server line injecting the IP and Port.
     server {{ .Address }}:{{ .Port }};
-    
     {{- else }}
-    
-    # Fallback Mechanism: If zero nodes are healthy, the upstream block would be completely empty.
-    # An empty upstream block causes an Nginx syntax error and crashes the proxy on reload.
-    # Injecting a dummy "down" server ensures Nginx syntax remains mathematically valid
-    # so it can stay alive and gracefully serve a 502 Bad Gateway page.
+    # Fallback: no healthy backends. Nginx stays alive and serves 502.
     server 127.0.0.1:65535 down;
-    
     {{- end }}
 }
 
@@ -34,8 +26,13 @@ server {
     }
 
     location /static/ {
-        alias /usr/share/nginx/html/static/;
+        alias /app/staticfiles/;
     }
+
+    location /media/ {
+        alias /app/media/;
+    }
+
     error_page 400 401 403 404 501 503 /error.html;
     location = /error.html {
         root /usr/share/nginx/html;

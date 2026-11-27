@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "pgbouncer",
+    "address": "pgbouncer",
+    "port": 6432,
+    "check": {
+      "id": "pgbouncer-tcp",
+      "name": "PgBouncer TCP",
+      "tcp": "pgbouncer:6432",
+      "interval": "10s",
+      "timeout": "2s"
+    }
+  }
+}

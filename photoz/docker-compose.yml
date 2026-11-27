@@ -137,17 +137,89 @@ services:
       - sentinel-1
       - kafka
 
+  # --- Consul Cluster (3-node Raft, tolerates 1 failure) ---
+
+  consul-1:
+    image: hashicorp/consul:1.17
+    container_name: photoz-consul-1
+    command: >
+      consul agent -server
+        -node=consul-1
+        -bind=0.0.0.0
+        -client=0.0.0.0
+        -data-dir=/tmp/consul
+        -bootstrap-expect=3
+        -retry-join=consul-2
+        -retry-join=consul-3
+        -ui
+    ports:
+      - "8500:8500"
+
+  consul-2:
+    image: hashicorp/consul:1.17
+    container_name: photoz-consul-2
+    command: >
+      consul agent -server
+        -node=consul-2
+        -bind=0.0.0.0
+        -client=0.0.0.0
+        -data-dir=/tmp/consul
+        -bootstrap-expect=3
+        -retry-join=consul-1
+        -retry-join=consul-3
+
+  consul-3:
+    image: hashicorp/consul:1.17
+    container_name: photoz-consul-3
+    command: >
+      consul agent -server
+        -node=consul-3
+        -bind=0.0.0.0
+        -client=0.0.0.0
+        -data-dir=/tmp/consul
+        -bootstrap-expect=3
+        -retry-join=consul-1
+        -retry-join=consul-2
+
+  # Consul client agent: joins the cluster and registers all service health checks.
+  # Mounts the consul/ directory which contains one JSON file per monitored service.
+  consul-agent:
+    image: hashicorp/consul:1.17
+    container_name: photoz-consul-agent
+    command: >
+      consul agent
+        -node=service-agent
+        -bind=0.0.0.0
+        -client=0.0.0.0
+        -data-dir=/tmp/consul
+        -retry-join=consul-1
+        -retry-join=consul-2
+        -retry-join=consul-3
+        -config-dir=/consul/config
+    volumes:
+      - ./consul:/consul/config
+    depends_on:
+      - consul-1
+      - consul-2
+      - consul-3
+      - web
+      - db
+      - db-replica
+      - redis-primary
+      - redis-feeds-primary
+      - pgbouncer
+      - kafka
+
   nginx:
     build: ./nginx
     ports:
       - "80:80"
-    command: ["nginx", "-g", "daemon off;"]
     volumes:
-      - ./nginx/nginx.conf.local:/etc/nginx/conf.d/default.conf
       - ./staticfiles:/app/staticfiles
       - ./media:/app/media
     depends_on:
       - web
+      - consul-1
 
   db-replica:
     image: postgres:15
