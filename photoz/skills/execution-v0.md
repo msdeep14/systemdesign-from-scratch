@@ -1020,3 +1020,18 @@ Removed the 6 local-only infrastructure health check definitions (db, db-replica
 - **Deleted** `photoz/consul/db.json`, `db-replica.json`, `redis.json`, `redis-feeds.json`, `pgbouncer.json`, `kafka.json`.
 - **Modified** `photoz/docker-compose.yml`: Updated `consul-agent` volume mount and `depends_on` list to only monitor `web` (`consul/local/web.json`).
 - **Updated** `chapter07/README.md` to match `consul` + `photoz-app` parity and `consul-agent:8500` target.
+
+## Phase: Chapter 07: Architecture Model Updates (C4 & CALM) & Update Skill (Date: 2026-11-27, Commit: 9e2d881, Model: Gemini 4)
+
+### Context
+Updated Structurizr C4 and FINOS CALM architecture models to reflect the decoupled Consul Server cluster and created a reusable `.agents/skills/update-architecture/` skill so future architecture updates follow one fast, validated path.
+
+### Actions Taken
+- **Modified** `photoz/structurizr/workspace.dsl` & regenerated `photoz/structurizr/workspace.json`: Moved `consul` out of `Load Balancer Node` into `Dedicated Consul Cluster (Auto Scaling Group)`, noted local Consul Agent & Consul Template on `loadBalancer`, and updated `loadBalancer -> consul` and `webApp -> consul` relationships.
+- **Modified** `photoz/architecture/photoz.calm.json` & regenerated `photoz/architecture/docs/docs/index.md`: Added `consul-cluster` service node, updated `load-balancer` description, and added `lb-to-consul` and `webapp-to-consul` relationships.
+- **Created** `.agents/skills/update-architecture/SKILL.md`: Documents source vs generated files, guardrail rules, and exact `structurizr/structurizr` + `calm` commands.
+
+### Verification
+- `structurizr/structurizr:latest validate` and `export -f json` passed.
+- `calm validate -a architecture/photoz.calm.json -p architecture/guardrails.pattern.json` passed (`hasErrors: false, hasWarnings: false`).
+- `calm docify -a architecture/photoz.calm.json -o architecture/docs` updated `index.md` without errors.

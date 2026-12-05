@@ -14,7 +14,13 @@
       "unique-id": "load-balancer",
       "node-type": "service",
       "name": "Nginx Load Balancer",
-      "description": "Routes incoming traffic to available app servers and serves static assets."
+      "description": "Routes incoming traffic to available app servers using Consul Template and a local Consul Agent, and serves static assets."
+    },
+    {
+      "unique-id": "consul-cluster",
+      "node-type": "service",
+      "name": "Consul Server Cluster",
+      "description": "Dedicated 3-node HashiCorp Consul Raft cluster (Auto Scaling Group, quorum 2) providing distributed service discovery and health monitoring across Availability Zones."
     },
     {
       "unique-id": "web-app",
@@ -104,6 +110,36 @@
       },
       "protocol": "HTTP",
       "description": "Routes dynamic traffic to"
+    },
+    {
+      "unique-id": "lb-to-consul",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "load-balancer"
+          },
+          "destination": {
+            "node": "consul-cluster"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "description": "Watches healthy photoz-app backends via local Consul Agent and Consul Template"
+    },
+    {
+      "unique-id": "webapp-to-consul",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "web-app"
+          },
+          "destination": {
+            "node": "consul-cluster"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "description": "Registers photoz-app service and reports HTTP health checks via local Consul Agent"
     },
     {
       "unique-id": "webapp-to-primarydb",

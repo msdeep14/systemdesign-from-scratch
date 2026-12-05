@@ -6,8 +6,11 @@ workspace "Photoz" "A photo-sharing social network" {
         photozSystem = softwareSystem "Photoz System" "Core Platform" {
             
             group "Load Balancer Node" {
-                loadBalancer = container "Nginx Load Balancer" "Routes HTTP traffic" "Nginx"
-                consul = container "Consul Server" "Service Discovery" "HashiCorp Consul"
+                loadBalancer = container "Nginx Load Balancer" "Routes HTTP traffic (runs local Consul Agent & Consul Template)" "Nginx + Consul Agent"
+            }
+
+            group "Dedicated Consul Cluster (Auto Scaling Group)" {
+                consul = container "Consul Server Cluster" "Dedicated 3-node Raft cluster for service discovery and health monitoring (quorum 2)" "HashiCorp Consul"
             }
             
             group "App Node (Auto Scaling Group)" {
@@ -57,8 +60,8 @@ workspace "Photoz" "A photo-sharing social network" {
         cdn -> s3 "Gets origin"
         
         # Container Relationships
-        consul -> loadBalancer "Updates routing"
-        webApp -> consul "Registers"
+        loadBalancer -> consul "Watches live photoz-app backends (via local Consul Agent & Consul Template)"
+        webApp -> consul "Registers photoz-app & reports health checks (via local Consul Agent)"
         loadBalancer -> webApp "Routes traffic"
         webApp -> databasePrimary "Writes"
         webApp -> databaseReplica "Reads"
