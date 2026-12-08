@@ -11,10 +11,16 @@
       "description": "A user interacting with the Photoz social network via web browser or mobile app."
     },
     {
+      "unique-id": "nlb",
+      "node-type": "service",
+      "name": "AWS Network Load Balancer",
+      "description": "Internet-facing Layer 4 TCP load balancer distributing traffic across Multi-AZ Nginx Load Balancer ASG nodes with /healthz health checks."
+    },
+    {
       "unique-id": "load-balancer",
       "node-type": "service",
       "name": "Nginx Load Balancer",
-      "description": "Routes incoming traffic to available app servers using Consul Template and a local Consul Agent, and serves static assets."
+      "description": "Multi-AZ Auto Scaling Group of Nginx reverse proxies routing traffic to available app servers via Consul Template and local Consul Agent, and serving static assets."
     },
     {
       "unique-id": "consul-cluster",
@@ -96,6 +102,21 @@
     }
   ],
   "relationships": [
+    {
+      "unique-id": "nlb-to-lb",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "nlb"
+          },
+          "destination": {
+            "node": "load-balancer"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "description": "Distributes Layer 4 TCP/80 traffic across Availability Zones (probes /healthz)"
+    },
     {
       "unique-id": "lb-to-webapp",
       "relationship-type": {
@@ -292,12 +313,12 @@
       "description": "Fetches images from origin"
     },
     {
-      "unique-id": "user-to-lb",
+      "unique-id": "user-to-nlb",
       "relationship-type": {
         "interacts": {
           "actor": "end-user",
           "nodes": [
-            "load-balancer"
+            "nlb"
           ]
         }
       },

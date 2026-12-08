@@ -1035,3 +1035,25 @@ Updated Structurizr C4 and FINOS CALM architecture models to reflect the decoupl
 - `structurizr/structurizr:latest validate` and `export -f json` passed.
 - `calm validate -a architecture/photoz.calm.json -p architecture/guardrails.pattern.json` passed (`hasErrors: false, hasWarnings: false`).
 - `calm docify -a architecture/photoz.calm.json -o architecture/docs` updated `index.md` without errors.
+
+
+## Phase: Chapter 07 — Phase 3B Implementation: AWS NLB + Multi-AZ Nginx ASG (Date: 2026-12-08, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Implemented Phase 3B to replace the single Nginx Load Balancer instance with a cross-zone AWS Network Load Balancer (`aws_lb.photoz_nlb`) in front of a Multi-AZ Nginx Auto Scaling Group (`aws_autoscaling_group.lb_nodes`), plus a local HAProxy L4 failover simulation (`nlb-sim`) across `nginx-lb-1` and `nginx-lb-2`.
+
+### Decisions & Rationale
+- **Dedicated `/healthz` endpoint in Nginx (`nginx.conf.ctmpl`)**: Returns `200 ok` directly from Nginx so NLB/HAProxy checks verify proxy health independently of Django backend availability.
+- **Per-node CloudWatch log stream (`docker-compose-lb.yml`)**: Switched `awslogs-stream` to `nginx-proxy-${NODE_IP}` so multiple Nginx ASG instances do not collide on a shared sequence stream.
+- **Local TCP NLB simulation (`nlb-sim/haproxy.cfg` + `docker-compose.yml`)**: Uses `haproxy:2.9-alpine` in `mode tcp` with Docker DNS (`127.0.0.11:53`) and `inter 2s fall 2 rise 2` HTTP `/healthz` checks to test failover when killing/restarting an Nginx container.
+
+### Actions Taken
+- **Modified** `photoz/nginx/nginx.conf.ctmpl` & `photoz/docker-compose-lb.yml`: Added `location = /healthz` returning `200 "ok\n"`, and parameterized `awslogs-stream`.
+- **Created** `photoz/nlb-sim/haproxy.cfg` & **Modified** `photoz/docker-compose.yml`: Replaced single `nginx` service with `nlb-sim` on port 80 and `nginx-lb-1`, `nginx-lb-2` connecting to `consul-agent:8500`.
+- **Created** `iaac/aws/terraform/nlb.tf` & **Modified** `iaac/aws/terraform/{variables.tf,main.tf,outputs.tf,terraform.tfvars,staging.tfvars}`: Added internet-facing cross-zone NLB, `/healthz` Target Group (`deregistration_delay = 30`), TCP/80 listener, `lb_node` Launch Template, and `lb_nodes` ASG (`lb_desired_capacity = 2`, `lb_min_size = 2`, `lb_max_size = 4`); updated App `ALLOWED_HOSTS` to use `aws_lb.photoz_nlb.dns_name`.
+- **Modified** `photoz/structurizr/workspace.dsl`, `photoz/architecture/photoz.calm.json`, and regenerated `workspace.json` + `architecture/docs/`: Added `nlb` tier and `nlb -> loadBalancer` / `nlb-to-lb` relationships.
+- **Modified** `iaac/aws/terraform/README.md` & `chapter07/README.md`: Documented NLB/ASG setup, outputs, instance refresh deployment, and local HAProxy failover testing.
+
+### Verification
+- Verified `terraform fmt -check`, `terraform validate`, `docker compose config --quiet`, `calm validate`, `calm docify`, and `structurizr/structurizr:latest validate` / `export`.
+- Verified live local stack: `http://localhost/healthz` returned `200`, `http://localhost/` returned `302` round-robined across `nginx-lb-1` and `nginx-lb-2`, killing `photoz-nginx-lb-1` failed over cleanly to `nginx-lb-2` (`302`), and restarting `nginx-lb-1` restored both targets.

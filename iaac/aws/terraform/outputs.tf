@@ -1,6 +1,30 @@
-output "load_balancer_public_ip" {
-  value       = aws_instance.lb_node.public_ip
-  description = "The public IP address of the Nginx Load Balancer. Access the app here via HTTP."
+output "nlb_dns_name" {
+  value       = aws_lb.photoz_nlb.dns_name
+  description = "DNS name of the AWS Network Load Balancer. Access the app here via HTTP."
+}
+
+output "lb_asg_name" {
+  value       = aws_autoscaling_group.lb_nodes.name
+  description = "Name of the Auto Scaling Group managing the Nginx Load Balancer nodes."
+}
+
+data "aws_instances" "lb_nodes" {
+  filter {
+    name   = "tag:aws:autoscaling:groupName"
+    values = [aws_autoscaling_group.lb_nodes.name]
+  }
+
+  filter {
+    name   = "instance-state-name"
+    values = ["running", "pending"]
+  }
+
+  depends_on = [aws_autoscaling_group.lb_nodes]
+}
+
+output "lb_server_public_ips" {
+  value       = data.aws_instances.lb_nodes.public_ips
+  description = "Public IP addresses of the Nginx Load Balancer nodes behind the NLB."
 }
 
 output "redis_public_ip" {

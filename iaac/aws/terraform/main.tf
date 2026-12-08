@@ -488,7 +488,7 @@ REDIS_FEEDS_URL=${var.create_redis_feeds_node ? "redis://${try(aws_instance.redi
 KAFKA_BOOTSTRAP_SERVERS=${var.create_kafka_cluster ? local.kafka_bootstrap_servers : ""}
 AWS_S3_CUSTOM_DOMAIN=${aws_cloudfront_distribution.photoz_cdn.domain_name}
 CLOUDFRONT_DISTRIBUTION_ID=${aws_cloudfront_distribution.photoz_cdn.id}
-ALLOWED_HOSTS=${aws_instance.lb_node.private_ip},${aws_instance.lb_node.public_ip},localhost,127.0.0.1
+ALLOWED_HOSTS=${aws_lb.photoz_nlb.dns_name},localhost,127.0.0.1
 ENV
 
 docker compose -f docker-compose-app.yml up -d
@@ -582,58 +582,6 @@ resource "aws_cloudwatch_metric_alarm" "cpu_low" {
   alarm_description = "This metric monitors ec2 cpu utilization"
   alarm_actions     = [aws_autoscaling_policy.scale_down.arn]
 }
-
-resource "aws_instance" "lb_node" {
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.lb_instance_type
-  subnet_id              = local.subnet_ids[0]
-  key_name               = var.lb_key_name
-  vpc_security_group_ids = [local.lb_sg_id]
-  iam_instance_profile   = local.iam_instance_profile
-
-  lifecycle {
-    ignore_changes = [key_name]
-  }
-
-  user_data_replace_on_change = true
-
-  depends_on = [aws_cloudwatch_log_group.lb_logs, aws_autoscaling_group.consul_servers]
-
-  user_data = <<-EOF
-#!/bin/bash
-# force recreate to fix boot sequence
-sudo apt-get update && sudo apt-get install -y git awscli
-aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
-if [ -f /tmp/secrets.env ]; then
-  source /tmp/secrets.env
-fi
-
-if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
-  git clone https://$${GITHUB_TOKEN}@github.com/msdeep14/systemdesign-from-scratch.git /home/ubuntu/systemdesign-from-scratch
-else
-  git clone ${local.repo_url} /home/ubuntu/systemdesign-from-scratch
-fi
-chown -R ubuntu:ubuntu /home/ubuntu/systemdesign-from-scratch
-cd /home/ubuntu/systemdesign-from-scratch/photoz
-
-chmod +x configure_dependencies.sh
-sudo ./configure_dependencies.sh
-
-LOCAL_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
-LOCAL_IP=$${LOCAL_IP:-$(hostname -I | awk '{print $1}')}
-cat <<ENV > .env
-AWS_REGION=${var.aws_region}
-NODE_IP=$LOCAL_IP
-ENV_SUFFIX=${local.env_suffix}
-CONSUL_RETRY_JOIN=${local.consul_auto_join}
-ENV
-
-docker compose -f docker-compose-lb.yml up -d
-EOF
-
-  tags = { Name = "photoz-lb-node${local.env_suffix}" }
-}
-
 
 resource "aws_ssm_parameter" "auto_schedule_enabled" {
   name  = "/photoz/${terraform.workspace}/auto_schedule_enabled"

@@ -91,7 +91,25 @@ variable "existing_iam_instance_profile_name" {
 variable "lb_instance_type" {
   type        = string
   default     = "t3.micro"
-  description = "EC2 instance type for the Load Balancer node"
+  description = "EC2 instance type for Load Balancer nodes"
+}
+
+variable "lb_desired_capacity" {
+  type        = number
+  default     = 2
+  description = "Desired number of Nginx Load Balancer instances in the ASG"
+}
+
+variable "lb_min_size" {
+  type        = number
+  default     = 2
+  description = "Minimum number of Nginx Load Balancer instances in the ASG"
+}
+
+variable "lb_max_size" {
+  type        = number
+  default     = 4
+  description = "Maximum number of Nginx Load Balancer instances in the ASG"
 }
 
 variable "app_instance_type" {

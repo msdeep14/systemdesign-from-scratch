@@ -204,10 +204,32 @@ services:
       - consul-3
       - web
 
-  nginx:
-    build: ./nginx
+  nlb-sim:
+    image: haproxy:2.9-alpine
+    container_name: photoz-nlb-sim
     ports:
       - "80:80"
+    volumes:
+      - ./nlb-sim/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - nginx-lb-1
+      - nginx-lb-2
+
+  nginx-lb-1:
+    build: ./nginx
+    container_name: photoz-nginx-lb-1
+    environment:
+      - CONSUL_ADDR=consul-agent:8500
+    volumes:
+      - ./staticfiles:/app/staticfiles
+      - ./media:/app/media
+    depends_on:
+      - web
+      - consul-agent
+
+  nginx-lb-2:
+    build: ./nginx
+    container_name: photoz-nginx-lb-2
     environment:
       - CONSUL_ADDR=consul-agent:8500
     volumes:

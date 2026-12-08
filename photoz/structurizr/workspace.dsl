@@ -5,8 +5,10 @@ workspace "Photoz" "A photo-sharing social network" {
 
         photozSystem = softwareSystem "Photoz System" "Core Platform" {
             
-            group "Load Balancer Node" {
-                loadBalancer = container "Nginx Load Balancer" "Routes HTTP traffic (runs local Consul Agent & Consul Template)" "Nginx + Consul Agent"
+            nlb = container "AWS Network Load Balancer" "Internet-facing Layer 4 TCP load balancer distributing connections across Multi-AZ Nginx instances" "AWS NLB"
+
+            group "Load Balancer Auto Scaling Group" {
+                loadBalancer = container "Nginx Load Balancer" "Multi-AZ horizontally scaled HTTP reverse proxies (each running local Consul Agent & Consul Template)" "Nginx + Consul Agent"
             }
 
             group "Dedicated Consul Cluster (Auto Scaling Group)" {
@@ -55,11 +57,12 @@ workspace "Photoz" "A photo-sharing social network" {
         s3 = softwareSystem "Amazon S3" "Object Storage" "AWS S3"
 
         # External Relationships
-        user -> loadBalancer "Visits site"
+        user -> nlb "Visits site"
         user -> cdn "Gets images"
         cdn -> s3 "Gets origin"
         
         # Container Relationships
+        nlb -> loadBalancer "Distributes TCP/80 across AZs (checks /healthz)"
         loadBalancer -> consul "Watches live photoz-app backends (via local Consul Agent & Consul Template)"
         webApp -> consul "Registers photoz-app & reports health checks (via local Consul Agent)"
         loadBalancer -> webApp "Routes traffic"

@@ -23,5 +23,5 @@ services:
       options:
         awslogs-region: "${AWS_REGION}"
         awslogs-group: "photoz-lb-logs${ENV_SUFFIX}"
-        awslogs-stream: "nginx-proxy"
+        awslogs-stream: "nginx-proxy-${NODE_IP}"
         awslogs-create-group: "true"

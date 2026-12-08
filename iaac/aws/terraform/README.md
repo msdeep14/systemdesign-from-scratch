@@ -15,9 +15,10 @@ The Terraform setup provisions exactly what is documented in the deployment guid
 | **`network.tf`** | Provisions a dedicated VPC (`10.0.0.0/16`), an Internet Gateway, Route Tables, and Public Subnets to host your EC2 instances. Can conditionally skip creation to map to your existing VPC. |
 | **`security.tf`** | Creates strict, decoupled Security Groups. Automatically fetches your local machine's IP to lock down port 22 (SSH). Routes Port 80 to the Load Balancer, Port 8000 strictly from LB to App nodes, and Port 5432 strictly from App to DB node. |
 | **`iam.tf`** | Creates an AWS IAM Role with `CloudWatchLogsFullAccess` and an Instance Profile, automatically attaching it to all EC2 instances to enable native distributed logging. |
-| **`main.tf`** | The core orchestration file. Provisions 1 DB Node, 2 App Nodes, and 1 LB Node using Ubuntu 26.04. Automatically injects `user_data` shell scripts on boot to install Docker, generate `.env` files with the dynamic private IPs, configure Nginx, and launch the clusters. |
+| **`main.tf`** | The core orchestration file. Provisions the Database nodes, App nodes, Redis Sentinel nodes, and Kafka cluster using Ubuntu 26.04. Automatically injects `user_data` shell scripts on boot to install Docker, generate `.env` files with dynamic private IPs, and launch services. |
+| **`nlb.tf`** | Provisions the internet-facing AWS Network Load Balancer (`aws_lb.photoz_nlb`), TCP/80 listener, `/healthz` target group, Launch Template, and Multi-AZ Nginx Auto Scaling Group (`aws_autoscaling_group.lb_nodes`). |
 | **`consul.tf`** | Provisions a dedicated 3-node Consul Server Auto Scaling Group across subnets/AZs using AWS EC2 tag auto-join (`provider=aws`) for Raft consensus and self-healing replacement. |
-| **`outputs.tf`** | Exposes the public IP address of the newly provisioned Load Balancer and Consul UI endpoints directly to your console after `terraform apply` finishes. |
+| **`outputs.tf`** | Exposes the NLB DNS name (`nlb_dns_name`), Load Balancer ASG name and public IPs, App/DB IPs, and Consul UI endpoints after `terraform apply` finishes. |
 | **`destroy.sh`** | A custom bash wrapper around `terraform destroy` that accepts flags (e.g., `--skip-vpc`) to safely untrack base infrastructure from the state file, allowing for targeted teardowns to save costs without destroying persistent foundations. |
 | **`terraform.tfvars`** | A local (git-ignored) configuration file where you define your secure passwords, existing SSH key names, and S3 credentials. |
 
@@ -25,7 +26,7 @@ The Terraform setup provisions exactly what is documented in the deployment guid
 This happens via EC2 `user_data` scripts and Consul Service Discovery. Terraform automatically:
 1. Installs Docker using `configure_dependencies.sh` (or direct Docker CE setup on Consul/Kafka nodes).
 2. Provisions the dedicated **Consul Server Cluster** (Auto Scaling Group, default 3 nodes across 3 AZs) using AWS tag auto-join (`Role = photoz-consul-server`).
-3. Provisions the **Load Balancer Node** running `nginx-router` and a local `consul-agent` sidecar (`127.0.0.1:8500`) that joins the Consul cluster via AWS tags.
+3. Provisions an **AWS Network Load Balancer** and a Multi-AZ **Nginx Load Balancer Auto Scaling Group** (`lb_nodes`). Each Nginx instance runs `nginx-router` (with `/healthz`) and a local `consul-agent` sidecar (`127.0.0.1:8500`) that joins the Consul cluster via AWS tags.
 4. Provisions the **App Nodes** (Auto Scaling Group), passing `CONSUL_RETRY_JOIN` and `NODE_IP` into `.env`.
 5. Starts the respective `docker-compose-*.yml` files.
 6. As App Nodes boot, their local **Consul Agents** join the Consul Server cluster via AWS tags and register `photoz-app`. The Load Balancer's local **Consul Agent** shares cluster state via Serf gossip, and **Consul Template** rewrites the Nginx upstream configuration automatically.
@@ -36,7 +37,8 @@ This happens via EC2 `user_data` scripts and Consul Service Discovery. Terraform
 The AWS IAM User whose Access Key and Secret Key you provide in the `.tfvars` file **must** have permissions to create the required infrastructure. 
 
 For security, avoid using an Administrator account. Instead, log into the AWS IAM Console, select your user, and attach the following specific managed policies:
-*   **`AmazonEC2FullAccess`** (To provision Instances, Security Groups, and fetch AMIs)
+*   **`AmazonEC2FullAccess`** (To provision Instances, Launch Templates, Auto Scaling Groups, Security Groups, and fetch AMIs)
+*   **`ElasticLoadBalancingFullAccess`** (Included in EC2 full access or attached separately to create the Network Load Balancer, Target Group, and Listener)
 *   **`AmazonVPCFullAccess`** (To provision the VPC, Subnets, and Route Tables)
 *   **`IAMFullAccess`** (To create the CloudWatch logging roles and Instance Profiles)
 *   **`AmazonS3FullAccess`** (For S3 access and management)
@@ -80,6 +82,10 @@ terraform -v
    django_secret_key     = "your-django-secret-key"
 
    # Compute & Capacity Overrides
+   lb_instance_type      = "t3.micro"
+   lb_desired_capacity   = 2
+   lb_min_size           = 2
+   lb_max_size           = 4
    app_instance_type     = "t3.large"
    app_desired_capacity  = 2
    app_min_size          = 2
@@ -149,18 +155,19 @@ terraform -v
    terraform apply -var="seed_database=true"
    ```
 
-5. Once complete, Terraform will output the **Load Balancer Public IP** (and the `test_user_credentials` if you enabled seeding). Wait about 2-3 minutes for the `user_data` scripts to finish installing Docker and booting the containers, then visit the IP in your browser!
+5. Once complete, Terraform will output the **NLB DNS Name (`nlb_dns_name`)** (and the `test_user_credentials` if you enabled seeding). Wait about 2-3 minutes for the `user_data` scripts to finish installing Docker and booting the containers, then visit `http://<nlb_dns_name>` in your browser!
 
 ## How to Deploy Code Updates to Running Instances
 
 Because Terraform's `user_data` script (which runs `git clone`) only executes on the *very first boot* of an EC2 instance, running a standard `terraform apply` will not pull your latest GitHub commits onto existing servers. 
 
-To deploy new code without destroying your database or base networking, you must instruct Terraform to cleanly terminate and recreate specifically the compute nodes. Run this command:
+To deploy new code without destroying your database or base networking, recreate the fixed compute instances and roll the Nginx ASG:
 
 ```bash
-terraform apply -replace="aws_instance.app_node[0]" -replace="aws_instance.app_node[1]" -replace="aws_instance.lb_node" -auto-approve
+terraform apply -replace="aws_instance.app_node[0]" -replace="aws_instance.app_node[1]" -auto-approve
+aws autoscaling start-instance-refresh --auto-scaling-group-name "$(terraform output -raw lb_asg_name)"
 ```
-Wait ~2 minutes for the new instances to boot up and pull your latest branch, and your application will be fully updated.
+Wait ~2-3 minutes for the new instances to boot, pass `/healthz`, and register cleanly, and your application will be updated.
 
 ## How to Clean Up Resources
 
@@ -195,4 +202,11 @@ The Terraform module extracts Consul from the Load Balancer into a dedicated clu
 - **Consul Server ASG**: Managed by `aws_autoscaling_group.consul_servers` with `min_size = max_size = desired_capacity = var.consul_server_count` across Availability Zones.
 - **AWS Cloud Auto-Join**: Servers and client agents discover each other using `provider=aws` EC2 instance tags (`Role = photoz-consul-server`), enabled by `ec2:DescribeInstances` in the IAM instance profile.
 - **Instance Failure Recovery**: If a Consul container crashes, Docker `--restart always` restarts it on the host. If an EC2 instance dies or is terminated, the remaining 2 servers hold Raft quorum while the Auto Scaling Group launches a replacement EC2 instance that auto-joins and receives the Raft snapshot from the leader. Local `consul-agent` sidecars on both the Load Balancer and App Nodes track all healthy servers via gossip and continue routing without interruption.
+
+## Network Load Balancer & Nginx High Availability
+
+The Terraform module puts an AWS Network Load Balancer in front of multiple Nginx instances (`nlb.tf`):
+- **Network Load Balancer (`aws_lb.photoz_nlb`)**: Internet-facing Layer 4 load balancer spanning public subnets across Availability Zones with cross-zone routing enabled.
+- **Nginx Target Group (`aws_lb_target_group.nginx_tg`)**: Probes HTTP `GET /healthz` on port 80 so Nginx health is decoupled from backend Django restarts (`deregistration_delay = 30`).
+- **Load Balancer ASG (`aws_autoscaling_group.lb_nodes`)**: Runs `var.lb_desired_capacity` (default `2`, min `2`, max `4`) Nginx instances across AZs using `health_check_type = "ELB"` (`health_check_grace_period = 180`). Each node runs its own `consul-agent` sidecar and writes logs to its own CloudWatch stream (`nginx-proxy-${NODE_IP}`).
 

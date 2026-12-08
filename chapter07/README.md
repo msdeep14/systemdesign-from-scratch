@@ -244,4 +244,71 @@ terraform output consul_server_public_ips
 
 ---
 
+## Phase 3B — Network Load Balancer & Multi-AZ Nginx Cluster
+
+Adds a Layer 4 AWS Network Load Balancer (NLB) in front of a Multi-AZ Auto Scaling Group of Nginx reverse proxies. Locally, HAProxy (`nlb-sim`) mimics AWS NLB in front of two Nginx containers (`nginx-lb-1`, `nginx-lb-2`).
+
+### What Changed from Phase 3A
+
+| Component | Phase 3A | Phase 3B |
+|---|---|---|
+| AWS Entry Point | Single `aws_instance.lb_node` | `aws_lb.photoz_nlb` (Multi-AZ L4 NLB) |
+| AWS Nginx Tier | 1 static EC2 instance | `aws_autoscaling_group.lb_nodes` (default 2 across AZs, min 2, max 4) |
+| NLB Health Check | None | HTTP `GET /healthz` on Nginx port 80 (`200 ok`) |
+| CloudWatch Log Stream | Shared `nginx-proxy` stream | Per-instance `nginx-proxy-${NODE_IP}` stream |
+| Local Simulation | Single `nginx` container on `:80` | `nlb-sim` (HAProxy TCP on `:80`) -> `nginx-lb-1`, `nginx-lb-2` |
+
+### Local Setup and Failover Verification
+
+Build and start the updated stack (removes the old single `photoz-nginx-1` container):
+
+```bash
+cd photoz
+docker compose build nginx-lb-1 nginx-lb-2
+docker compose up -d --remove-orphans
+```
+
+Verify health checks and round-robin distribution across both Nginx containers:
+
+```bash
+curl -i http://localhost/healthz
+# Expected: HTTP/1.1 200 OK -> ok
+
+for i in 1 2 3 4; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost/; done
+# Expected: 302 for each request
+
+docker compose logs --tail=5 nginx-lb-1
+docker compose logs --tail=5 nginx-lb-2
+# Both containers show incoming GET / requests
+```
+
+Test live Nginx failover (`nlb-sim` probes `/healthz` every 2 seconds with `fall 2`):
+
+```bash
+docker kill photoz-nginx-lb-1
+# Wait ~4-5 seconds for 2 failed health checks, then test traffic:
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost/
+# Expected: 302 (all traffic served cleanly by nginx-lb-2)
+
+# Restore nginx-lb-1
+docker compose up -d nginx-lb-1
+```
+
+### AWS Deployment with NLB
+
+```bash
+cd iaac/aws/terraform
+terraform apply
+```
+
+Wait 2-3 minutes for all instances to boot and pass `/healthz`, then inspect outputs:
+
+```bash
+terraform output -raw nlb_dns_name
+terraform output lb_asg_name
+terraform output lb_server_public_ips
+```
+
+Open `http://<nlb_dns_name>` in your browser. Ensure all code changes are committed and pushed to GitHub before running `terraform apply`, because EC2 `user_data` clones this repository on boot.
+
 
