@@ -76,6 +76,11 @@ variable "existing_lb_sg_id" {
   default = ""
 }
 
+variable "existing_nlb_sg_id" {
+  type    = string
+  default = ""
+}
+
 variable "create_iam_role" {
   type    = bool
   default = true

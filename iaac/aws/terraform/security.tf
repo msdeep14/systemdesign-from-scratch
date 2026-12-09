@@ -6,18 +6,44 @@ locals {
   my_ip_cidr = "${chomp(data.http.my_ip.response_body)}/32"
 }
 
-resource "aws_security_group" "lb" {
+data "aws_ec2_managed_prefix_list" "cloudfront_origin_facing" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
+resource "aws_security_group" "nlb" {
   count       = var.create_security_groups ? 1 : 0
-  name        = "photoz-lb-sg${local.env_suffix}"
-  description = "Allow HTTP inbound traffic"
+  name        = "photoz-nlb-sg${local.env_suffix}"
+  description = "Allow HTTP inbound traffic only from CloudFront"
   vpc_id      = local.vpc_id
 
   ingress {
-    description = "HTTP from anywhere"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
+    description     = "HTTP from CloudFront"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront_origin_facing.id]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_security_group" "lb" {
+  count       = var.create_security_groups ? 1 : 0
+  name        = "photoz-lb-sg${local.env_suffix}"
+  description = "Allow HTTP inbound traffic only from NLB"
+  vpc_id      = local.vpc_id
+
+  ingress {
+    description     = "HTTP and health checks from NLB"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    security_groups = [aws_security_group.nlb[0].id]
   }
 
   ingress {
@@ -177,6 +203,7 @@ resource "aws_security_group" "db_replica" {
 }
 
 locals {
+  nlb_sg_id = var.create_security_groups ? aws_security_group.nlb[0].id : var.existing_nlb_sg_id
   lb_sg_id  = var.create_security_groups ? aws_security_group.lb[0].id : var.existing_lb_sg_id
   app_sg_id = var.create_security_groups ? aws_security_group.app[0].id : var.existing_app_sg_id
   db_sg_id  = var.create_security_groups ? aws_security_group.db[0].id : var.existing_db_sg_id

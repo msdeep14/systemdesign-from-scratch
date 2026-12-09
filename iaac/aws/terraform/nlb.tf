@@ -3,6 +3,7 @@ resource "aws_lb" "photoz_nlb" {
   internal                         = false
   load_balancer_type               = "network"
   subnets                          = local.subnet_ids
+  security_groups                  = local.nlb_sg_id != "" ? [local.nlb_sg_id] : null
   enable_cross_zone_load_balancing = true
 
   tags = {

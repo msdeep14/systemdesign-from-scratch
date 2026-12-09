@@ -13,12 +13,13 @@ The Terraform setup provisions exactly what is documented in the deployment guid
 | **`variables.tf`** | Declares all dynamic inputs (passwords, SSH keys, AWS credentials) and feature flags (`create_vpc`, `create_iam_role`). Allows you to cleanly override configurations via `.tfvars` without touching source code. |
 | **`provider.tf`** | Configures the Terraform `aws` and `http` providers, specifying the region to deploy resources into. |
 | **`network.tf`** | Provisions a dedicated VPC (`10.0.0.0/16`), an Internet Gateway, Route Tables, and Public Subnets to host your EC2 instances. Can conditionally skip creation to map to your existing VPC. |
-| **`security.tf`** | Creates strict, decoupled Security Groups. Automatically fetches your local machine's IP to lock down port 22 (SSH). Routes Port 80 to the Load Balancer, Port 8000 strictly from LB to App nodes, and Port 5432 strictly from App to DB node. |
+| **`security.tf`** | Creates strict, decoupled Security Groups. Automatically fetches your local machine's IP to lock down port 22 (SSH). Restricts NLB Port 80 to CloudFront origin-facing IPs (`photoz-nlb-sg`), LB Port 80 strictly to `photoz-nlb-sg`, Port 8000 strictly from LB to App nodes, and Port 5432 strictly from App to DB node. |
 | **`iam.tf`** | Creates an AWS IAM Role with `CloudWatchLogsFullAccess` and an Instance Profile, automatically attaching it to all EC2 instances to enable native distributed logging. |
 | **`main.tf`** | The core orchestration file. Provisions the Database nodes, App nodes, Redis Sentinel nodes, and Kafka cluster using Ubuntu 26.04. Automatically injects `user_data` shell scripts on boot to install Docker, generate `.env` files with dynamic private IPs, and launch services. |
 | **`nlb.tf`** | Provisions the internet-facing AWS Network Load Balancer (`aws_lb.photoz_nlb`), TCP/80 listener, `/healthz` target group, Launch Template, and Multi-AZ Nginx Auto Scaling Group (`aws_autoscaling_group.lb_nodes`). |
+| **`cloudfront.tf`** | Provisions the S3 media CloudFront CDN (`photoz_cdn`) and the HTTPS CloudFront distribution (`photoz_app_cdn`) in front of `aws_lb.photoz_nlb`. |
 | **`consul.tf`** | Provisions a dedicated 3-node Consul Server Auto Scaling Group across subnets/AZs using AWS EC2 tag auto-join (`provider=aws`) for Raft consensus and self-healing replacement. |
-| **`outputs.tf`** | Exposes the NLB DNS name (`nlb_dns_name`), Load Balancer ASG name and public IPs, App/DB IPs, and Consul UI endpoints after `terraform apply` finishes. |
+| **`outputs.tf`** | Exposes the HTTPS CloudFront URL (`app_https_url`), NLB DNS name (`nlb_dns_name`), Load Balancer ASG name and public IPs, App/DB IPs, and Consul UI endpoints after `terraform apply` finishes. |
 | **`destroy.sh`** | A custom bash wrapper around `terraform destroy` that accepts flags (e.g., `--skip-vpc`) to safely untrack base infrastructure from the state file, allowing for targeted teardowns to save costs without destroying persistent foundations. |
 | **`terraform.tfvars`** | A local (git-ignored) configuration file where you define your secure passwords, existing SSH key names, and S3 credentials. |
 
@@ -155,7 +156,7 @@ terraform -v
    terraform apply -var="seed_database=true"
    ```
 
-5. Once complete, Terraform will output the **NLB DNS Name (`nlb_dns_name`)** (and the `test_user_credentials` if you enabled seeding). Wait about 2-3 minutes for the `user_data` scripts to finish installing Docker and booting the containers, then visit `http://<nlb_dns_name>` in your browser!
+5. Once complete, Terraform will output **`app_https_url`** (`https://<app_cloudfront_domain>`) and **`nlb_dns_name`** (plus `test_user_credentials` if seeding is enabled). Wait about 2-3 minutes for the `user_data` scripts to finish installing Docker and booting the containers, then visit `app_https_url` in your browser for HTTPS access.
 
 ## How to Deploy Code Updates to Running Instances
 
@@ -206,7 +207,8 @@ The Terraform module extracts Consul from the Load Balancer into a dedicated clu
 ## Network Load Balancer & Nginx High Availability
 
 The Terraform module puts an AWS Network Load Balancer in front of multiple Nginx instances (`nlb.tf`):
-- **Network Load Balancer (`aws_lb.photoz_nlb`)**: Internet-facing Layer 4 load balancer spanning public subnets across Availability Zones with cross-zone routing enabled.
+- **Network Load Balancer (`aws_lb.photoz_nlb`)**: Layer 4 load balancer spanning public subnets across Availability Zones with cross-zone routing enabled. Protected by `photoz-nlb-sg` (allows port `80` only from `com.amazonaws.global.cloudfront.origin-facing`), while `photoz-lb-sg` allows port `80` only from `photoz-nlb-sg` (covering both client traffic and `/healthz` probes). Note: attaching a security group to an existing NLB that had none requires recreating the NLB.
 - **Nginx Target Group (`aws_lb_target_group.nginx_tg`)**: Probes HTTP `GET /healthz` on port 80 so Nginx health is decoupled from backend Django restarts (`deregistration_delay = 30`).
 - **Load Balancer ASG (`aws_autoscaling_group.lb_nodes`)**: Runs `var.lb_desired_capacity` (default `2`, min `2`, max `4`) Nginx instances across AZs using `health_check_type = "ELB"` (`health_check_grace_period = 180`). Each node runs its own `consul-agent` sidecar and writes logs to its own CloudWatch stream (`nginx-proxy-${NODE_IP}`).
+- **CloudFront HTTPS Entrypoint (`aws_cloudfront_distribution.photoz_app_cdn`)**: Terminates HTTPS with the default `*.cloudfront.net` certificate (`redirect-to-https`) and forwards uncached dynamic requests over HTTP (`CachingDisabled`, `AllViewerAndCloudFrontHeaders-2022-06`) to `aws_lb.photoz_nlb.dns_name`. Nginx maps `CloudFront-Forwarded-Proto` to `X-Forwarded-Proto`, and Django includes the CloudFront domain in `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
 

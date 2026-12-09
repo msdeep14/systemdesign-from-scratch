@@ -49,6 +49,7 @@ fi
 
 if [ "$SKIP_SG" = true ]; then
   echo "Untracking Security Groups from Terraform state..."
+  terraform state rm 'aws_security_group.nlb[0]' || true
   terraform state rm 'aws_security_group.lb[0]' || true
   terraform state rm 'aws_security_group.app[0]' || true
   terraform state rm 'aws_security_group.db[0]' || true

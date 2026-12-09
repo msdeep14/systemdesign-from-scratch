@@ -488,7 +488,8 @@ REDIS_FEEDS_URL=${var.create_redis_feeds_node ? "redis://${try(aws_instance.redi
 KAFKA_BOOTSTRAP_SERVERS=${var.create_kafka_cluster ? local.kafka_bootstrap_servers : ""}
 AWS_S3_CUSTOM_DOMAIN=${aws_cloudfront_distribution.photoz_cdn.domain_name}
 CLOUDFRONT_DISTRIBUTION_ID=${aws_cloudfront_distribution.photoz_cdn.id}
-ALLOWED_HOSTS=${aws_lb.photoz_nlb.dns_name},localhost,127.0.0.1
+ALLOWED_HOSTS=${aws_cloudfront_distribution.photoz_app_cdn.domain_name},localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=https://${aws_cloudfront_distribution.photoz_app_cdn.domain_name}
 ENV
 
 docker compose -f docker-compose-app.yml up -d

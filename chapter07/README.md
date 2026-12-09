@@ -304,11 +304,12 @@ terraform apply
 Wait 2-3 minutes for all instances to boot and pass `/healthz`, then inspect outputs:
 
 ```bash
+terraform output -raw app_https_url
 terraform output -raw nlb_dns_name
 terraform output lb_asg_name
 terraform output lb_server_public_ips
 ```
 
-Open `http://<nlb_dns_name>` in your browser. Ensure all code changes are committed and pushed to GitHub before running `terraform apply`, because EC2 `user_data` clones this repository on boot.
+Open the `app_https_url` (`https://<app_cloudfront_domain>`) in your browser for HTTPS access (CloudFront forwards requests to `nlb_dns_name` over HTTP, passing `CloudFront-Forwarded-Proto` through Nginx to Django; direct `http://<nlb_dns_name>` access is blocked by `photoz-nlb-sg`). Ensure all code changes are committed and pushed to GitHub before running `terraform apply`, because EC2 `user_data` clones this repository on boot.
 
 

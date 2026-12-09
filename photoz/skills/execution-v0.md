@@ -1037,7 +1037,7 @@ Updated Structurizr C4 and FINOS CALM architecture models to reflect the decoupl
 - `calm docify -a architecture/photoz.calm.json -o architecture/docs` updated `index.md` without errors.
 
 
-## Phase: Chapter 07 — Phase 3B Implementation: AWS NLB + Multi-AZ Nginx ASG (Date: 2026-12-08, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 — Phase 3B Implementation: AWS NLB + Multi-AZ Nginx ASG (Date: 2026-12-08, Commit: ce7517cbd857d00a9bae94e11cbef30d4ef398d4, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Implemented Phase 3B to replace the single Nginx Load Balancer instance with a cross-zone AWS Network Load Balancer (`aws_lb.photoz_nlb`) in front of a Multi-AZ Nginx Auto Scaling Group (`aws_autoscaling_group.lb_nodes`), plus a local HAProxy L4 failover simulation (`nlb-sim`) across `nginx-lb-1` and `nginx-lb-2`.
@@ -1057,3 +1057,53 @@ Implemented Phase 3B to replace the single Nginx Load Balancer instance with a c
 ### Verification
 - Verified `terraform fmt -check`, `terraform validate`, `docker compose config --quiet`, `calm validate`, `calm docify`, and `structurizr/structurizr:latest validate` / `export`.
 - Verified live local stack: `http://localhost/healthz` returned `200`, `http://localhost/` returned `302` round-robined across `nginx-lb-1` and `nginx-lb-2`, killing `photoz-nginx-lb-1` failed over cleanly to `nginx-lb-2` (`302`), and restarting `nginx-lb-1` restored both targets.
+
+
+## Phase: Chapter 07 — CloudFront HTTPS Entrypoint for AWS NLB (Date: 2026-12-09, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Added a dedicated CloudFront HTTPS distribution in front of `aws_lb.photoz_nlb` so browser traffic uses HTTPS (`https://<app_cloudfront_domain>`) with zero domain cost even when NLB public IPs and DNS names rotate across `terraform destroy`/`apply`.
+
+### Decisions & Rationale
+- **Separate `photoz_app_cdn` distribution (`cloudfront.tf`)**: Kept S3 media (`photoz_cdn`) separate from the NLB origin because S3 keys (`photos/<user_id>/...`) collide with Django web routes (`/photos/...`). Uses `Managed-CachingDisabled` and `Managed-AllViewerAndCloudFrontHeaders-2022-06` (`redirect-to-https` to `http-only` NLB origin) so all HTTP methods, cookies, `Host`, and `CloudFront-Forwarded-Proto` reach Nginx/Django without stale caching of unhashed static/dynamic responses.
+- **Nginx & Django HTTPS header support (`nginx.conf.ctmpl`, `bses/settings.py`, `main.tf`)**: Mapped `CloudFront-Forwarded-Proto` (falling back to `$scheme`) to `X-Forwarded-Proto`, configured `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")`, and added `CSRF_TRUSTED_ORIGINS` + `ALLOWED_HOSTS` entries so Django CSRF origin checks pass on HTTPS POST requests without breaking local HTTP access.
+- **Port 80 kept open on `photoz-lb-sg`**: Did not restrict `security.tf` to the CloudFront prefix list (which consumes 55/60 SG rule slots) so NLB `/healthz` checks and direct `http://<nlb_dns_name>` verification continue working.
+
+### Actions Taken
+- **Modified** `iaac/aws/terraform/cloudfront.tf`, `main.tf`, `outputs.tf`: Added `aws_cloudfront_distribution.photoz_app_cdn`, updated `ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` in `app_node` `.env`, and exposed `app_cloudfront_domain` and `app_https_url` outputs.
+- **Modified** `photoz/nginx/nginx.conf.ctmpl` & `photoz/bses/settings.py`: Added `X-Forwarded-Proto` mapping, `CSRF_TRUSTED_ORIGINS`, and `SECURE_PROXY_SSL_HEADER`.
+- **Created** `photoz/tests/test_https_proxy_settings.py`: Added unit tests covering `SECURE_PROXY_SSL_HEADER` and `CSRF_TRUSTED_ORIGINS` with `X-Forwarded-Proto: https`.
+- **Modified** `photoz/structurizr/workspace.dsl`, `photoz/architecture/photoz.calm.json`, and regenerated `workspace.json` + `architecture/docs/`: Added `appCdn` / `app-cdn` HTTPS proxy tier and `app-cdn -> nlb` relationship.
+- **Modified** `iaac/aws/terraform/README.md` & `chapter07/README.md`: Documented `photoz_app_cdn` and `app_https_url`.
+
+### Edge Cases & Fixes
+- Fixed a 101-char line in `photoz/tests/test_https_proxy_settings.py` flagged by `ruff` and wrapped `CSRF_TRUSTED_ORIGINS` in `bses/settings.py` to satisfy `ruff format`.
+
+### Verification
+- `terraform fmt -check` (on `cloudfront.tf`, `main.tf`, `outputs.tf`) and `terraform validate` passed.
+- `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10` on `bses/settings.py` and `tests/test_https_proxy_settings.py`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`fail-on=high`) passed.
+- `python manage.py test tests.test_https_proxy_settings` passed (`2` tests in `0.001s`).
+- Rendered `nginx.conf.ctmpl` passed `nginx -t` inside `nginx:alpine`; `docker compose config --quiet` passed for `docker-compose.yml`, `docker-compose-lb.yml`, and `docker-compose-app.yml`.
+- `structurizr/structurizr:latest validate` / `export` and `calm validate` / `docify` passed (`hasErrors: false, hasWarnings: false`).
+
+
+## Phase: Chapter 07 — CloudFront-Only NLB Security Group Lockdown (Date: 2026-12-09, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Restricted NLB ingress (`photoz-nlb-sg`) to AWS CloudFront origin-facing IPs and locked Nginx target ingress (`photoz-lb-sg`) to `photoz-nlb-sg` so direct HTTP requests to `nlb_dns_name` are blocked while preserving `/healthz` probes and staying within AWS's 60-rule security group quota.
+
+### Decisions & Rationale
+- **Dedicated `photoz-nlb-sg` on `aws_lb.photoz_nlb` (`security.tf`, `nlb.tf`)**: Attaching `com.amazonaws.global.cloudfront.origin-facing` (weight 55) directly on `photoz-nlb-sg` keeps `photoz-lb-sg` clean (1 rule referencing `photoz-nlb-sg` instead of 59/60 rules). Because `nginx_tg` uses `target_type = "instance"` with client IP preservation, referencing `photoz-nlb-sg` from `photoz-lb-sg` allows both CloudFront-forwarded traffic and NLB `/healthz` checks while dropping direct traffic.
+- **Dropped `nlb_dns_name` from `ALLOWED_HOSTS` (`main.tf`)**: App nodes now only accept the CloudFront domain (`photoz_app_cdn.domain_name`), `localhost`, and `127.0.0.1` (for Consul's `web-ping` check).
+- **Skipped `X-Origin-Verify` shared header**: Avoided adding a hardcoded secret or requiring manual `terraform.tfvars` / `secrets.env` updates across `lb_node` and local Compose.
+
+### Actions Taken
+- **Modified** `iaac/aws/terraform/security.tf`, `nlb.tf`, `variables.tf`, `destroy.sh`: Added `aws_ec2_managed_prefix_list.cloudfront_origin_facing`, `aws_security_group.nlb`, `existing_nlb_sg_id`, `nlb_sg_id`, attached `security_groups` on `aws_lb.photoz_nlb`, restricted `aws_security_group.lb` port 80 to `aws_security_group.nlb[0].id`, and updated `destroy.sh --skip-sg`.
+- **Modified** `iaac/aws/terraform/main.tf` & `outputs.tf`: Removed `aws_lb.photoz_nlb.dns_name` from `ALLOWED_HOSTS` and updated `nlb_dns_name` description.
+- **Modified** `photoz/structurizr/workspace.dsl`, `photoz/architecture/photoz.calm.json`, and regenerated `workspace.json` + `architecture/docs/`: Updated NLB description to reflect CloudFront-only ingress restriction.
+- **Modified** `iaac/aws/terraform/README.md` & `chapter07/README.md`: Documented `photoz-nlb-sg`, `photoz-lb-sg` referencing, and NLB replacement note.
+
+### Verification
+- `terraform fmt -check` (on `security.tf`, `nlb.tf`, `variables.tf`, `main.tf`, `outputs.tf`, `cloudfront.tf`) and `terraform validate` passed (`Success! The configuration is valid.`).
+- `bash -n iaac/aws/terraform/destroy.sh` passed.
+- `structurizr/structurizr:latest validate` / `export` and `calm validate` / `docify` passed (`hasErrors: false, hasWarnings: false`).

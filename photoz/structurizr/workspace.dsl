@@ -5,7 +5,7 @@ workspace "Photoz" "A photo-sharing social network" {
 
         photozSystem = softwareSystem "Photoz System" "Core Platform" {
             
-            nlb = container "AWS Network Load Balancer" "Internet-facing Layer 4 TCP load balancer distributing connections across Multi-AZ Nginx instances" "AWS NLB"
+            nlb = container "AWS Network Load Balancer" "Layer 4 TCP load balancer (restricted to CloudFront origin IPs) distributing connections across Multi-AZ Nginx instances" "AWS NLB"
 
             group "Load Balancer Auto Scaling Group" {
                 loadBalancer = container "Nginx Load Balancer" "Multi-AZ horizontally scaled HTTP reverse proxies (each running local Consul Agent & Consul Template)" "Nginx + Consul Agent"
@@ -53,11 +53,13 @@ workspace "Photoz" "A photo-sharing social network" {
             }
         }
 
+        appCdn = softwareSystem "CloudFront HTTPS Proxy" "Terminates TLS (HTTPS) and forwards uncached dynamic requests to the AWS NLB" "AWS CloudFront"
         cdn = softwareSystem "CloudFront CDN" "Global CDN" "AWS CloudFront"
         s3 = softwareSystem "Amazon S3" "Object Storage" "AWS S3"
 
         # External Relationships
-        user -> nlb "Visits site"
+        user -> appCdn "Visits site (HTTPS)"
+        appCdn -> nlb "Forwards HTTP requests"
         user -> cdn "Gets images"
         cdn -> s3 "Gets origin"
         
@@ -113,12 +115,14 @@ workspace "Photoz" "A photo-sharing social network" {
     views {
         systemContext photozSystem "SystemContext" {
             include *
+            include appCdn
             include cdn
             autoLayout
         }
 
         container photozSystem "Containers" {
             include *
+            include appCdn
             include cdn
             autoLayout
         }

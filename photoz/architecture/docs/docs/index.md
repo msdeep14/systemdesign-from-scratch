@@ -33,6 +33,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
     s3["Amazon S3"]:::node
     nlb["AWS Network Load Balancer"]:::node
     cdn["CloudFront CDN"]:::node
+    app-cdn["CloudFront HTTPS Proxy"]:::node
     consul-cluster["Consul Server Cluster"]:::node
     web-app["Django App Servers"]:::node
     kafka-cluster["Kafka Cluster #40;KRaft#41;"]:::node
@@ -47,6 +48,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
     redis-replica["Redis Read Replicas"]:::node
     redis-sentinel["Redis Sentinel Cluster"]:::node
 
+    app-cdn -->|Forwards dynamic HTTPS viewer requests to HTTP NLB origin| nlb
     nlb -->|Distributes Layer 4 TCP/80 traffic across Availability Zones #40;probes /healthz#41;| load-balancer
     load-balancer -->|Routes dynamic traffic to| web-app
     load-balancer -->|Watches healthy photoz-app backends via local Consul Agent and Consul Template| consul-cluster
@@ -61,7 +63,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
     web-app -->|Reads newsfeed timeline lists from| redis-feeds-replica
     web-app -->|Uploads photos| s3
     cdn -->|Fetches images from origin| s3
-    node_end-user -->|Browses the site, manages profile, and uploads photos| nlb
+    node_end-user -->|Browses the site over HTTPS, manages profile, and uploads photos| app-cdn
     node_end-user -->|Downloads and views photos| cdn
     web-app -->|Publishes asynchronous events to| kafka-cluster
     kafka-consumers -->|Consumes event batches from| kafka-cluster
@@ -82,6 +84,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
 
 ## Nodes
 - [Photoz User](nodes/end-user)
+- [CloudFront HTTPS Proxy](nodes/app-cdn)
 - [AWS Network Load Balancer](nodes/nlb)
 - [Nginx Load Balancer](nodes/load-balancer)
 - [Consul Server Cluster](nodes/consul-cluster)
@@ -99,6 +102,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
 - [Kafka Consumer Daemons](nodes/kafka-consumers)
 
 ## Relationships
+- [App Cdn To Nlb](relationships/app-cdn-to-nlb)
 - [Nlb To Lb](relationships/nlb-to-lb)
 - [Lb To Webapp](relationships/lb-to-webapp)
 - [Lb To Consul](relationships/lb-to-consul)
@@ -113,7 +117,7 @@ classDef highlight fill:#fdf7ec,stroke:#f0c060,stroke-width:1px,color:#000000;
 - [Webapp To Redis Feeds Replica](relationships/webapp-to-redis-feeds-replica)
 - [Webapp To S3](relationships/webapp-to-s3)
 - [Cdn To S3](relationships/cdn-to-s3)
-- [User To Nlb](relationships/user-to-nlb)
+- [User To App Cdn](relationships/user-to-app-cdn)
 - [User To Cdn](relationships/user-to-cdn)
 - [Webapp To Kafka](relationships/webapp-to-kafka)
 - [Consumers To Kafka](relationships/consumers-to-kafka)

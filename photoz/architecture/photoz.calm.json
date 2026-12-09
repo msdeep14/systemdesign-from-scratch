@@ -11,10 +11,16 @@
       "description": "A user interacting with the Photoz social network via web browser or mobile app."
     },
     {
+      "unique-id": "app-cdn",
+      "node-type": "service",
+      "name": "CloudFront HTTPS Proxy",
+      "description": "Terminates HTTPS at the CloudFront edge and forwards uncached dynamic requests to the AWS Network Load Balancer."
+    },
+    {
       "unique-id": "nlb",
       "node-type": "service",
       "name": "AWS Network Load Balancer",
-      "description": "Internet-facing Layer 4 TCP load balancer distributing traffic across Multi-AZ Nginx Load Balancer ASG nodes with /healthz health checks."
+      "description": "Layer 4 TCP load balancer restricted to CloudFront origin-facing IPs via photoz-nlb-sg, distributing traffic across Multi-AZ Nginx Load Balancer ASG nodes with /healthz health checks."
     },
     {
       "unique-id": "load-balancer",
@@ -102,6 +108,21 @@
     }
   ],
   "relationships": [
+    {
+      "unique-id": "app-cdn-to-nlb",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "app-cdn"
+          },
+          "destination": {
+            "node": "nlb"
+          }
+        }
+      },
+      "protocol": "HTTP",
+      "description": "Forwards dynamic HTTPS viewer requests to HTTP NLB origin"
+    },
     {
       "unique-id": "nlb-to-lb",
       "relationship-type": {
@@ -313,16 +334,16 @@
       "description": "Fetches images from origin"
     },
     {
-      "unique-id": "user-to-nlb",
+      "unique-id": "user-to-app-cdn",
       "relationship-type": {
         "interacts": {
           "actor": "end-user",
           "nodes": [
-            "nlb"
+            "app-cdn"
           ]
         }
       },
-      "description": "Browses the site, manages profile, and uploads photos"
+      "description": "Browses the site over HTTPS, manages profile, and uploads photos"
     },
     {
       "unique-id": "user-to-cdn",

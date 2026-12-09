@@ -12,21 +12,15 @@
         "structurizr.dsl.identifier" : "user"
       },
       "relationships" : [ {
-        "description" : "Visits site",
-        "destinationId" : "3",
-        "id" : "23",
+        "description" : "Visits site (HTTPS)",
+        "destinationId" : "21",
+        "id" : "24",
         "sourceId" : "1",
         "tags" : "Relationship"
       }, {
-        "description" : "Visits site",
-        "destinationId" : "2",
-        "id" : "24",
-        "linkedRelationshipId" : "23",
-        "sourceId" : "1"
-      }, {
         "description" : "Gets images",
-        "destinationId" : "21",
-        "id" : "25",
+        "destinationId" : "22",
+        "id" : "27",
         "sourceId" : "1",
         "tags" : "Relationship"
       } ],
@@ -34,7 +28,7 @@
     } ],
     "softwareSystems" : [ {
       "containers" : [ {
-        "description" : "Internet-facing Layer 4 TCP load balancer distributing connections across Multi-AZ Nginx instances",
+        "description" : "Layer 4 TCP load balancer (restricted to CloudFront origin IPs) distributing connections across Multi-AZ Nginx instances",
         "documentation" : { },
         "id" : "3",
         "name" : "AWS Network Load Balancer",
@@ -44,7 +38,7 @@
         "relationships" : [ {
           "description" : "Distributes TCP/80 across AZs (checks /healthz)",
           "destinationId" : "4",
-          "id" : "27",
+          "id" : "29",
           "sourceId" : "3",
           "tags" : "Relationship"
         } ],
@@ -62,37 +56,37 @@
         "relationships" : [ {
           "description" : "Watches live photoz-app backends (via local Consul Agent & Consul Template)",
           "destinationId" : "5",
-          "id" : "28",
+          "id" : "30",
           "sourceId" : "4",
           "tags" : "Relationship"
         }, {
           "description" : "Routes traffic",
           "destinationId" : "6",
-          "id" : "30",
+          "id" : "32",
           "sourceId" : "4",
           "tags" : "Relationship"
         }, {
           "description" : "Routes",
           "destinationId" : "7",
-          "id" : "60",
-          "sourceId" : "4",
-          "tags" : "Relationship"
-        }, {
-          "description" : "Routes",
-          "destinationId" : "8",
-          "id" : "61",
-          "sourceId" : "4",
-          "tags" : "Relationship"
-        }, {
-          "description" : "Routes",
-          "destinationId" : "9",
           "id" : "62",
           "sourceId" : "4",
           "tags" : "Relationship"
         }, {
           "description" : "Routes",
-          "destinationId" : "10",
+          "destinationId" : "8",
           "id" : "63",
+          "sourceId" : "4",
+          "tags" : "Relationship"
+        }, {
+          "description" : "Routes",
+          "destinationId" : "9",
+          "id" : "64",
+          "sourceId" : "4",
+          "tags" : "Relationship"
+        }, {
+          "description" : "Routes",
+          "destinationId" : "10",
+          "id" : "65",
           "sourceId" : "4",
           "tags" : "Relationship"
         } ],
@@ -121,13 +115,13 @@
           "relationships" : [ {
             "description" : "User Data",
             "destinationId" : "14",
-            "id" : "53",
+            "id" : "55",
             "sourceId" : "7",
             "tags" : "Relationship"
           }, {
             "description" : "Publishes follow events",
             "destinationId" : "13",
-            "id" : "66",
+            "id" : "68",
             "sourceId" : "7",
             "tags" : "Relationship"
           } ],
@@ -144,25 +138,25 @@
           "relationships" : [ {
             "description" : "Photo Data",
             "destinationId" : "14",
-            "id" : "54",
+            "id" : "56",
             "sourceId" : "8",
             "tags" : "Relationship"
           }, {
             "description" : "Counters & Likes",
             "destinationId" : "16",
-            "id" : "55",
+            "id" : "57",
             "sourceId" : "8",
             "tags" : "Relationship"
           }, {
             "description" : "Uploads",
-            "destinationId" : "22",
-            "id" : "64",
+            "destinationId" : "23",
+            "id" : "66",
             "sourceId" : "8",
             "tags" : "Relationship"
           }, {
             "description" : "Publishes like and upload events",
             "destinationId" : "13",
-            "id" : "65",
+            "id" : "67",
             "sourceId" : "8",
             "tags" : "Relationship"
           } ],
@@ -179,7 +173,7 @@
           "relationships" : [ {
             "description" : "Community Data",
             "destinationId" : "14",
-            "id" : "56",
+            "id" : "58",
             "sourceId" : "9",
             "tags" : "Relationship"
           } ],
@@ -196,19 +190,19 @@
           "relationships" : [ {
             "description" : "Timeline writes",
             "destinationId" : "19",
-            "id" : "57",
+            "id" : "59",
             "sourceId" : "10",
             "tags" : "Relationship"
           }, {
             "description" : "Timeline reads",
             "destinationId" : "20",
-            "id" : "58",
+            "id" : "60",
             "sourceId" : "10",
             "tags" : "Relationship"
           }, {
             "description" : "Publishes deletion events",
             "destinationId" : "13",
-            "id" : "68",
+            "id" : "70",
             "sourceId" : "10",
             "tags" : "Relationship"
           } ],
@@ -225,13 +219,13 @@
           "relationships" : [ {
             "description" : "Notifications",
             "destinationId" : "14",
-            "id" : "59",
+            "id" : "61",
             "sourceId" : "11",
             "tags" : "Relationship"
           }, {
             "description" : "Publishes notification events",
             "destinationId" : "13",
-            "id" : "67",
+            "id" : "69",
             "sourceId" : "11",
             "tags" : "Relationship"
           } ],
@@ -249,61 +243,61 @@
         "relationships" : [ {
           "description" : "Registers photoz-app & reports health checks (via local Consul Agent)",
           "destinationId" : "5",
-          "id" : "29",
+          "id" : "31",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Writes",
           "destinationId" : "14",
-          "id" : "31",
+          "id" : "33",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Reads",
           "destinationId" : "15",
-          "id" : "32",
+          "id" : "34",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Discovers active master & topology",
           "destinationId" : "18",
-          "id" : "34",
+          "id" : "36",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Writes (counters, user likes, locks)",
           "destinationId" : "16",
-          "id" : "35",
+          "id" : "37",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Reads (cached photos, user metadata)",
           "destinationId" : "17",
-          "id" : "36",
+          "id" : "38",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Writes (timelines)",
           "destinationId" : "19",
-          "id" : "37",
+          "id" : "39",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Reads (timelines)",
           "destinationId" : "20",
-          "id" : "38",
+          "id" : "40",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Uploads",
-          "destinationId" : "22",
-          "id" : "45",
+          "destinationId" : "23",
+          "id" : "47",
           "sourceId" : "6",
           "tags" : "Relationship"
         }, {
           "description" : "Publishes events (likes, follows, uploads, notifications, deletions)",
           "destinationId" : "13",
-          "id" : "47",
+          "id" : "49",
           "sourceId" : "6",
           "tags" : "Relationship"
         } ],
@@ -321,31 +315,31 @@
         "relationships" : [ {
           "description" : "Consumes event batches",
           "destinationId" : "13",
-          "id" : "48",
+          "id" : "50",
           "sourceId" : "12",
           "tags" : "Relationship"
         }, {
           "description" : "Bulk writes & updates",
           "destinationId" : "14",
-          "id" : "49",
+          "id" : "51",
           "sourceId" : "12",
           "tags" : "Relationship"
         }, {
           "description" : "Invalidates & updates caches",
           "destinationId" : "16",
-          "id" : "50",
+          "id" : "52",
           "sourceId" : "12",
           "tags" : "Relationship"
         }, {
           "description" : "Fans out uploads and updates follower feeds",
           "destinationId" : "19",
-          "id" : "51",
+          "id" : "53",
           "sourceId" : "12",
           "tags" : "Relationship"
         }, {
           "description" : "Discovers master address",
           "destinationId" : "18",
-          "id" : "52",
+          "id" : "54",
           "sourceId" : "12",
           "tags" : "Relationship"
         } ],
@@ -374,7 +368,7 @@
         "relationships" : [ {
           "description" : "Replicates",
           "destinationId" : "15",
-          "id" : "33",
+          "id" : "35",
           "sourceId" : "14",
           "tags" : "Relationship"
         } ],
@@ -403,7 +397,7 @@
         "relationships" : [ {
           "description" : "Replicates data",
           "destinationId" : "17",
-          "id" : "42",
+          "id" : "44",
           "sourceId" : "16",
           "tags" : "Relationship"
         } ],
@@ -432,25 +426,25 @@
         "relationships" : [ {
           "description" : "Monitors and triggers failover",
           "destinationId" : "19",
-          "id" : "40",
+          "id" : "42",
           "sourceId" : "18",
           "tags" : "Relationship"
         }, {
           "description" : "Monitors and reconfigures",
           "destinationId" : "20",
-          "id" : "41",
+          "id" : "43",
           "sourceId" : "18",
           "tags" : "Relationship"
         }, {
           "description" : "Monitors and triggers failover",
           "destinationId" : "16",
-          "id" : "43",
+          "id" : "45",
           "sourceId" : "18",
           "tags" : "Relationship"
         }, {
           "description" : "Monitors and reconfigures",
           "destinationId" : "17",
-          "id" : "44",
+          "id" : "46",
           "sourceId" : "18",
           "tags" : "Relationship"
         } ],
@@ -468,7 +462,7 @@
         "relationships" : [ {
           "description" : "Replicates data",
           "destinationId" : "20",
-          "id" : "39",
+          "id" : "41",
           "sourceId" : "19",
           "tags" : "Relationship"
         } ],
@@ -495,32 +489,54 @@
       },
       "relationships" : [ {
         "description" : "Uploads",
-        "destinationId" : "22",
-        "id" : "46",
-        "linkedRelationshipId" : "45",
+        "destinationId" : "23",
+        "id" : "48",
+        "linkedRelationshipId" : "47",
         "sourceId" : "2"
       } ],
       "tags" : "Element,Software System"
     }, {
-      "description" : "Global CDN",
+      "description" : "Terminates TLS (HTTPS) and forwards uncached dynamic requests to the AWS NLB",
       "documentation" : { },
       "id" : "21",
+      "name" : "CloudFront HTTPS Proxy",
+      "properties" : {
+        "structurizr.dsl.identifier" : "appCdn"
+      },
+      "relationships" : [ {
+        "description" : "Forwards HTTP requests",
+        "destinationId" : "3",
+        "id" : "25",
+        "sourceId" : "21",
+        "tags" : "Relationship"
+      }, {
+        "description" : "Forwards HTTP requests",
+        "destinationId" : "2",
+        "id" : "26",
+        "linkedRelationshipId" : "25",
+        "sourceId" : "21"
+      } ],
+      "tags" : "Element,Software System,AWS CloudFront"
+    }, {
+      "description" : "Global CDN",
+      "documentation" : { },
+      "id" : "22",
       "name" : "CloudFront CDN",
       "properties" : {
         "structurizr.dsl.identifier" : "cdn"
       },
       "relationships" : [ {
         "description" : "Gets origin",
-        "destinationId" : "22",
-        "id" : "26",
-        "sourceId" : "21",
+        "destinationId" : "23",
+        "id" : "28",
+        "sourceId" : "22",
         "tags" : "Relationship"
       } ],
       "tags" : "Element,Software System,AWS CloudFront"
     }, {
       "description" : "Object Storage",
       "documentation" : { },
-      "id" : "22",
+      "id" : "23",
       "name" : "Amazon S3",
       "properties" : {
         "structurizr.dsl.identifier" : "s3"
@@ -530,8 +546,8 @@
   },
   "name" : "Photoz",
   "properties" : {
-    "structurizr.inspection.error" : "49",
-    "structurizr.dsl" : "d29ya3NwYWNlICJQaG90b3oiICJBIHBob3RvLXNoYXJpbmcgc29jaWFsIG5ldHdvcmsiIHsKCiAgICBtb2RlbCB7CiAgICAgICAgdXNlciA9IHBlcnNvbiAiVXNlciIgIlVzZXIgb2YgUGhvdG96IiAiUGVyc29uIgoKICAgICAgICBwaG90b3pTeXN0ZW0gPSBzb2Z0d2FyZVN5c3RlbSAiUGhvdG96IFN5c3RlbSIgIkNvcmUgUGxhdGZvcm0iIHsKICAgICAgICAgICAgCiAgICAgICAgICAgIG5sYiA9IGNvbnRhaW5lciAiQVdTIE5ldHdvcmsgTG9hZCBCYWxhbmNlciIgIkludGVybmV0LWZhY2luZyBMYXllciA0IFRDUCBsb2FkIGJhbGFuY2VyIGRpc3RyaWJ1dGluZyBjb25uZWN0aW9ucyBhY3Jvc3MgTXVsdGktQVogTmdpbnggaW5zdGFuY2VzIiAiQVdTIE5MQiIKCiAgICAgICAgICAgIGdyb3VwICJMb2FkIEJhbGFuY2VyIEF1dG8gU2NhbGluZyBHcm91cCIgewogICAgICAgICAgICAgICAgbG9hZEJhbGFuY2VyID0gY29udGFpbmVyICJOZ2lueCBMb2FkIEJhbGFuY2VyIiAiTXVsdGktQVogaG9yaXpvbnRhbGx5IHNjYWxlZCBIVFRQIHJldmVyc2UgcHJveGllcyAoZWFjaCBydW5uaW5nIGxvY2FsIENvbnN1bCBBZ2VudCAmIENvbnN1bCBUZW1wbGF0ZSkiICJOZ2lueCArIENvbnN1bCBBZ2VudCIKICAgICAgICAgICAgfQoKICAgICAgICAgICAgZ3JvdXAgIkRlZGljYXRlZCBDb25zdWwgQ2x1c3RlciAoQXV0byBTY2FsaW5nIEdyb3VwKSIgewogICAgICAgICAgICAgICAgY29uc3VsID0gY29udGFpbmVyICJDb25zdWwgU2VydmVyIENsdXN0ZXIiICJEZWRpY2F0ZWQgMy1ub2RlIFJhZnQgY2x1c3RlciBmb3Igc2VydmljZSBkaXNjb3ZlcnkgYW5kIGhlYWx0aCBtb25pdG9yaW5nIChxdW9ydW0gMikiICJIYXNoaUNvcnAgQ29uc3VsIgogICAgICAgICAgICB9CiAgICAgICAgICAgIAogICAgICAgICAgICBncm91cCAiQXBwIE5vZGUgKEF1dG8gU2NhbGluZyBHcm91cCkiIHsKICAgICAgICAgICAgICAgIHdlYkFwcCA9IGNvbnRhaW5lciAiQXBwIFNlcnZlcnMiICJCdXNpbmVzcyBMb2dpYyIgIlB5dGhvbiBhbmQgRGphbmdvIiAiV2ViQXBwIiB7CiAgICAgICAgICAgICAgICAgICAgdXNlcnNBcHAgPSBjb21wb25lbnQgIlVzZXJzIEFwcCIgIkFjY291bnRzIGFuZCBBdXRoIiAiRGphbmdvIEFwcCIKICAgICAgICAgICAgICAgICAgICBwaG90b3NBcHAgPSBjb21wb25lbnQgIlBob3RvcyBBcHAiICJQaG90byBMb2dpYyIgIkRqYW5nbyBBcHAiCiAgICAgICAgICAgICAgICAgICAgY29tbXVuaXRpZXNBcHAgPSBjb21wb25lbnQgIkNvbW11bml0aWVzIEFwcCIgIkNvbW11bml0eSBMb2dpYyIgIkRqYW5nbyBBcHAiCiAgICAgICAgICAgICAgICAgICAgbmV3c2ZlZWRBcHAgPSBjb21wb25lbnQgIk5ld3NmZWVkIEFwcCIgIkZlZWQgTG9naWMiICJEamFuZ28gQXBwIgogICAgICAgICAgICAgICAgICAgIG5vdGlmaWNhdGlvbnNBcHAgPSBjb21wb25lbnQgIk5vdGlmaWNhdGlvbnMgQXBwIiAiTm90aWZpY2F0aW9ucyIgIkRqYW5nbyBBcHAiCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICBrYWZrYUNvbnN1bWVycyA9IGNvbnRhaW5lciAiS2Fma2EgQ29uc3VtZXJzIiAiRXZlbnQgY29uc3VtZXJzIiAiUHl0aG9uIERhZW1vbnMiICJXb3JrZXIiCiAgICAgICAgICAgIH0KICAgICAgICAgICAgCiAgICAgICAgICAgIGdyb3VwICJLYWZrYSBDbHVzdGVyIChLUmFmdCkiIHsKICAgICAgICAgICAgICAgIGthZmthQ2x1c3RlciA9IGNvbnRhaW5lciAiS2Fma2EgQ2x1c3RlciIgIihLUmFmdCkiICJBcGFjaGUgS2Fma2EiICJRdWV1ZSIKICAgICAgICAgICAgfQogICAgICAgICAgICAKICAgICAgICAgICAgZ3JvdXAgIkRhdGFiYXNlIE5vZGUiIHsKICAgICAgICAgICAgICAgIGRhdGFiYXNlUHJpbWFyeSA9IGNvbnRhaW5lciAiUHJpbWFyeSBEYXRhYmFzZSIgIkNvcmUgREIgKFdyaXRlcykiICJQb3N0Z3JlU1FMIiAiRGF0YWJhc2UiCiAgICAgICAgICAgIH0KICAgICAgICAgICAgCiAgICAgICAgICAgIGdyb3VwICJEYXRhYmFzZSBSZXBsaWNhIE5vZGUiIHsKICAgICAgICAgICAgICAgIGRhdGFiYXNlUmVwbGljYSA9IGNvbnRhaW5lciAiUmVhZCBSZXBsaWNhcyIgIkNvcmUgREIgKFJlYWRzKSIgIlBvc3RncmVTUUwiICJEYXRhYmFzZSIKICAgICAgICAgICAgfQogICAgICAgICAgICAKICAgICAgICAgICAgZ3JvdXAgIlJlZGlzIENvcmUgQ2x1c3RlciIgewogICAgICAgICAgICAgICAgcmVkaXNQcmltYXJ5ID0gY29udGFpbmVyICJSZWRpcyBQcmltYXJ5IiAiSW4tbWVtb3J5IGNhY2hlIG1hc3RlciAod3JpdGVzLCBjb3VudGVycywgbG9ja3MpIiAiUmVkaXMiICJDYWNoZSIKICAgICAgICAgICAgICAgIHJlZGlzUmVwbGljYSA9IGNvbnRhaW5lciAiUmVkaXMgUmVwbGljYXMiICJJbi1tZW1vcnkgY2FjaGUgcmVwbGljYXMgKHJlYWRzLCBtZXRhZGF0YSBxdWVyaWVzKSIgIlJlZGlzIiAiQ2FjaGUiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGdyb3VwICJEZWRpY2F0ZWQgUmVkaXMgU2VudGluZWwgQ2x1c3RlciIgewogICAgICAgICAgICAgICAgcmVkaXNTZW50aW5lbCA9IGNvbnRhaW5lciAiUmVkaXMgU2VudGluZWxzIiAiRGVkaWNhdGVkIDMtbm9kZSBkaXN0cmlidXRlZCBjb25zZW5zdXMgbW9uaXRvcmluZyBhbmQgYXV0b21hdGVkIGZhaWxvdmVyIChxdW9ydW0gMikiICJSZWRpcyBTZW50aW5lbCIgIkNhY2hlIgogICAgICAgICAgICB9CgogICAgICAgICAgICBncm91cCAiUmVkaXMgRmVlZHMgQ2x1c3RlciIgewogICAgICAgICAgICAgICAgcmVkaXNGZWVkc1ByaW1hcnkgPSBjb250YWluZXIgIlJlZGlzIEZlZWRzIFByaW1hcnkiICJEZWRpY2F0ZWQgaW4tbWVtb3J5IGNhY2hlIG1hc3RlciBmb3IgbmV3c2ZlZWQgdGltZWxpbmUgbGlzdHMiICJSZWRpcyIgIkNhY2hlIgogICAgICAgICAgICAgICAgcmVkaXNGZWVkc1JlcGxpY2EgPSBjb250YWluZXIgIlJlZGlzIEZlZWRzIFJlcGxpY2EiICJEZWRpY2F0ZWQgaW4tbWVtb3J5IGNhY2hlIHJlcGxpY2EgZm9yIG5ld3NmZWVkIHRpbWVsaW5lIGxpc3RzIiAiUmVkaXMiICJDYWNoZSIKICAgICAgICAgICAgfQogICAgICAgIH0KCiAgICAgICAgY2RuID0gc29mdHdhcmVTeXN0ZW0gIkNsb3VkRnJvbnQgQ0ROIiAiR2xvYmFsIENETiIgIkFXUyBDbG91ZEZyb250IgogICAgICAgIHMzID0gc29mdHdhcmVTeXN0ZW0gIkFtYXpvbiBTMyIgIk9iamVjdCBTdG9yYWdlIiAiQVdTIFMzIgoKICAgICAgICAjIEV4dGVybmFsIFJlbGF0aW9uc2hpcHMKICAgICAgICB1c2VyIC0+IG5sYiAiVmlzaXRzIHNpdGUiCiAgICAgICAgdXNlciAtPiBjZG4gIkdldHMgaW1hZ2VzIgogICAgICAgIGNkbiAtPiBzMyAiR2V0cyBvcmlnaW4iCiAgICAgICAgCiAgICAgICAgIyBDb250YWluZXIgUmVsYXRpb25zaGlwcwogICAgICAgIG5sYiAtPiBsb2FkQmFsYW5jZXIgIkRpc3RyaWJ1dGVzIFRDUC84MCBhY3Jvc3MgQVpzIChjaGVja3MgL2hlYWx0aHopIgogICAgICAgIGxvYWRCYWxhbmNlciAtPiBjb25zdWwgIldhdGNoZXMgbGl2ZSBwaG90b3otYXBwIGJhY2tlbmRzICh2aWEgbG9jYWwgQ29uc3VsIEFnZW50ICYgQ29uc3VsIFRlbXBsYXRlKSIKICAgICAgICB3ZWJBcHAgLT4gY29uc3VsICJSZWdpc3RlcnMgcGhvdG96LWFwcCAmIHJlcG9ydHMgaGVhbHRoIGNoZWNrcyAodmlhIGxvY2FsIENvbnN1bCBBZ2VudCkiCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IHdlYkFwcCAiUm91dGVzIHRyYWZmaWMiCiAgICAgICAgd2ViQXBwIC0+IGRhdGFiYXNlUHJpbWFyeSAiV3JpdGVzIgogICAgICAgIHdlYkFwcCAtPiBkYXRhYmFzZVJlcGxpY2EgIlJlYWRzIgogICAgICAgIGRhdGFiYXNlUHJpbWFyeSAtPiBkYXRhYmFzZVJlcGxpY2EgIlJlcGxpY2F0ZXMiCiAgICAgICAgd2ViQXBwIC0+IHJlZGlzU2VudGluZWwgIkRpc2NvdmVycyBhY3RpdmUgbWFzdGVyICYgdG9wb2xvZ3kiCiAgICAgICAgd2ViQXBwIC0+IHJlZGlzUHJpbWFyeSAiV3JpdGVzIChjb3VudGVycywgdXNlciBsaWtlcywgbG9ja3MpIgogICAgICAgIHdlYkFwcCAtPiByZWRpc1JlcGxpY2EgIlJlYWRzIChjYWNoZWQgcGhvdG9zLCB1c2VyIG1ldGFkYXRhKSIKICAgICAgICB3ZWJBcHAgLT4gcmVkaXNGZWVkc1ByaW1hcnkgIldyaXRlcyAodGltZWxpbmVzKSIKICAgICAgICB3ZWJBcHAgLT4gcmVkaXNGZWVkc1JlcGxpY2EgIlJlYWRzICh0aW1lbGluZXMpIgogICAgICAgIHJlZGlzRmVlZHNQcmltYXJ5IC0+IHJlZGlzRmVlZHNSZXBsaWNhICJSZXBsaWNhdGVzIGRhdGEiCiAgICAgICAgcmVkaXNTZW50aW5lbCAtPiByZWRpc0ZlZWRzUHJpbWFyeSAiTW9uaXRvcnMgYW5kIHRyaWdnZXJzIGZhaWxvdmVyIgogICAgICAgIHJlZGlzU2VudGluZWwgLT4gcmVkaXNGZWVkc1JlcGxpY2EgIk1vbml0b3JzIGFuZCByZWNvbmZpZ3VyZXMiCiAgICAgICAgcmVkaXNQcmltYXJ5IC0+IHJlZGlzUmVwbGljYSAiUmVwbGljYXRlcyBkYXRhIgogICAgICAgIHJlZGlzU2VudGluZWwgLT4gcmVkaXNQcmltYXJ5ICJNb25pdG9ycyBhbmQgdHJpZ2dlcnMgZmFpbG92ZXIiCiAgICAgICAgcmVkaXNTZW50aW5lbCAtPiByZWRpc1JlcGxpY2EgIk1vbml0b3JzIGFuZCByZWNvbmZpZ3VyZXMiCiAgICAgICAgd2ViQXBwIC0+IHMzICJVcGxvYWRzIgogICAgICAgIAogICAgICAgIHdlYkFwcCAtPiBrYWZrYUNsdXN0ZXIgIlB1Ymxpc2hlcyBldmVudHMgKGxpa2VzLCBmb2xsb3dzLCB1cGxvYWRzLCBub3RpZmljYXRpb25zLCBkZWxldGlvbnMpIgogICAgICAgIGthZmthQ29uc3VtZXJzIC0+IGthZmthQ2x1c3RlciAiQ29uc3VtZXMgZXZlbnQgYmF0Y2hlcyIKICAgICAgICBrYWZrYUNvbnN1bWVycyAtPiBkYXRhYmFzZVByaW1hcnkgIkJ1bGsgd3JpdGVzICYgdXBkYXRlcyIKICAgICAgICBrYWZrYUNvbnN1bWVycyAtPiByZWRpc1ByaW1hcnkgIkludmFsaWRhdGVzICYgdXBkYXRlcyBjYWNoZXMiCiAgICAgICAga2Fma2FDb25zdW1lcnMgLT4gcmVkaXNGZWVkc1ByaW1hcnkgIkZhbnMgb3V0IHVwbG9hZHMgYW5kIHVwZGF0ZXMgZm9sbG93ZXIgZmVlZHMiCiAgICAgICAga2Fma2FDb25zdW1lcnMgLT4gcmVkaXNTZW50aW5lbCAiRGlzY292ZXJzIG1hc3RlciBhZGRyZXNzIgoKICAgICAgICAjIENvbXBvbmVudCBSZWxhdGlvbnNoaXBzIChIaWdoLUxldmVsIEludGVudCkKICAgICAgICB1c2Vyc0FwcCAtPiBkYXRhYmFzZVByaW1hcnkgIlVzZXIgRGF0YSIKICAgICAgICBwaG90b3NBcHAgLT4gZGF0YWJhc2VQcmltYXJ5ICJQaG90byBEYXRhIgogICAgICAgIHBob3Rvc0FwcCAtPiByZWRpc1ByaW1hcnkgIkNvdW50ZXJzICYgTGlrZXMiCiAgICAgICAgY29tbXVuaXRpZXNBcHAgLT4gZGF0YWJhc2VQcmltYXJ5ICJDb21tdW5pdHkgRGF0YSIKICAgICAgICBuZXdzZmVlZEFwcCAtPiByZWRpc0ZlZWRzUHJpbWFyeSAiVGltZWxpbmUgd3JpdGVzIgogICAgICAgIG5ld3NmZWVkQXBwIC0+IHJlZGlzRmVlZHNSZXBsaWNhICJUaW1lbGluZSByZWFkcyIKICAgICAgICBub3RpZmljYXRpb25zQXBwIC0+IGRhdGFiYXNlUHJpbWFyeSAiTm90aWZpY2F0aW9ucyIKCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IHVzZXJzQXBwICJSb3V0ZXMiCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IHBob3Rvc0FwcCAiUm91dGVzIgogICAgICAgIGxvYWRCYWxhbmNlciAtPiBjb21tdW5pdGllc0FwcCAiUm91dGVzIgogICAgICAgIGxvYWRCYWxhbmNlciAtPiBuZXdzZmVlZEFwcCAiUm91dGVzIgogICAgICAgIAogICAgICAgIHBob3Rvc0FwcCAtPiBzMyAiVXBsb2FkcyIKICAgICAgICBwaG90b3NBcHAgLT4ga2Fma2FDbHVzdGVyICJQdWJsaXNoZXMgbGlrZSBhbmQgdXBsb2FkIGV2ZW50cyIKICAgICAgICB1c2Vyc0FwcCAtPiBrYWZrYUNsdXN0ZXIgIlB1Ymxpc2hlcyBmb2xsb3cgZXZlbnRzIgogICAgICAgIG5vdGlmaWNhdGlvbnNBcHAgLT4ga2Fma2FDbHVzdGVyICJQdWJsaXNoZXMgbm90aWZpY2F0aW9uIGV2ZW50cyIKICAgICAgICBuZXdzZmVlZEFwcCAtPiBrYWZrYUNsdXN0ZXIgIlB1Ymxpc2hlcyBkZWxldGlvbiBldmVudHMiCiAgICB9CgogICAgdmlld3MgewogICAgICAgIHN5c3RlbUNvbnRleHQgcGhvdG96U3lzdGVtICJTeXN0ZW1Db250ZXh0IiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBpbmNsdWRlIGNkbgogICAgICAgICAgICBhdXRvTGF5b3V0CiAgICAgICAgfQoKICAgICAgICBjb250YWluZXIgcGhvdG96U3lzdGVtICJDb250YWluZXJzIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBpbmNsdWRlIGNkbgogICAgICAgICAgICBhdXRvTGF5b3V0CiAgICAgICAgfQoKICAgICAgICBjb21wb25lbnQgd2ViQXBwICJDb21wb25lbnRzIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBhdXRvTGF5b3V0CiAgICAgICAgfQoKICAgICAgICBzdHlsZXMgewogICAgICAgICAgICBlbGVtZW50ICJFbGVtZW50IiB7CiAgICAgICAgICAgICAgICBmb250U2l6ZSAzMgogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIlNvZnR3YXJlIFN5c3RlbSIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIkNvbnRhaW5lciIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIldlYkFwcCIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIldvcmtlciIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIlF1ZXVlIiB7CiAgICAgICAgICAgICAgICBzaGFwZSBQaXBlCiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiRGF0YWJhc2UiIHsKICAgICAgICAgICAgICAgIHNoYXBlIEN5bGluZGVyCiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiQ2FjaGUiIHsKICAgICAgICAgICAgICAgIHNoYXBlIEN5bGluZGVyCiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiUGVyc29uIiB7CiAgICAgICAgICAgICAgICBzaGFwZSBQZXJzb24KICAgICAgICAgICAgICAgIGJhY2tncm91bmQgI2ZmZmZmZgogICAgICAgICAgICAgICAgY29sb3IgIzAwMDAwMAogICAgICAgICAgICAgICAgc3Ryb2tlICMwMDAwMDAKICAgICAgICAgICAgfQogICAgICAgICAgICByZWxhdGlvbnNoaXAgIlJlbGF0aW9uc2hpcCIgewogICAgICAgICAgICAgICAgZm9udFNpemUgNDAKICAgICAgICAgICAgICAgIHRoaWNrbmVzcyAzCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICB9Cn0=",
+    "structurizr.inspection.error" : "51",
+    "structurizr.dsl" : "d29ya3NwYWNlICJQaG90b3oiICJBIHBob3RvLXNoYXJpbmcgc29jaWFsIG5ldHdvcmsiIHsKCiAgICBtb2RlbCB7CiAgICAgICAgdXNlciA9IHBlcnNvbiAiVXNlciIgIlVzZXIgb2YgUGhvdG96IiAiUGVyc29uIgoKICAgICAgICBwaG90b3pTeXN0ZW0gPSBzb2Z0d2FyZVN5c3RlbSAiUGhvdG96IFN5c3RlbSIgIkNvcmUgUGxhdGZvcm0iIHsKICAgICAgICAgICAgCiAgICAgICAgICAgIG5sYiA9IGNvbnRhaW5lciAiQVdTIE5ldHdvcmsgTG9hZCBCYWxhbmNlciIgIkxheWVyIDQgVENQIGxvYWQgYmFsYW5jZXIgKHJlc3RyaWN0ZWQgdG8gQ2xvdWRGcm9udCBvcmlnaW4gSVBzKSBkaXN0cmlidXRpbmcgY29ubmVjdGlvbnMgYWNyb3NzIE11bHRpLUFaIE5naW54IGluc3RhbmNlcyIgIkFXUyBOTEIiCgogICAgICAgICAgICBncm91cCAiTG9hZCBCYWxhbmNlciBBdXRvIFNjYWxpbmcgR3JvdXAiIHsKICAgICAgICAgICAgICAgIGxvYWRCYWxhbmNlciA9IGNvbnRhaW5lciAiTmdpbnggTG9hZCBCYWxhbmNlciIgIk11bHRpLUFaIGhvcml6b250YWxseSBzY2FsZWQgSFRUUCByZXZlcnNlIHByb3hpZXMgKGVhY2ggcnVubmluZyBsb2NhbCBDb25zdWwgQWdlbnQgJiBDb25zdWwgVGVtcGxhdGUpIiAiTmdpbnggKyBDb25zdWwgQWdlbnQiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGdyb3VwICJEZWRpY2F0ZWQgQ29uc3VsIENsdXN0ZXIgKEF1dG8gU2NhbGluZyBHcm91cCkiIHsKICAgICAgICAgICAgICAgIGNvbnN1bCA9IGNvbnRhaW5lciAiQ29uc3VsIFNlcnZlciBDbHVzdGVyIiAiRGVkaWNhdGVkIDMtbm9kZSBSYWZ0IGNsdXN0ZXIgZm9yIHNlcnZpY2UgZGlzY292ZXJ5IGFuZCBoZWFsdGggbW9uaXRvcmluZyAocXVvcnVtIDIpIiAiSGFzaGlDb3JwIENvbnN1bCIKICAgICAgICAgICAgfQogICAgICAgICAgICAKICAgICAgICAgICAgZ3JvdXAgIkFwcCBOb2RlIChBdXRvIFNjYWxpbmcgR3JvdXApIiB7CiAgICAgICAgICAgICAgICB3ZWJBcHAgPSBjb250YWluZXIgIkFwcCBTZXJ2ZXJzIiAiQnVzaW5lc3MgTG9naWMiICJQeXRob24gYW5kIERqYW5nbyIgIldlYkFwcCIgewogICAgICAgICAgICAgICAgICAgIHVzZXJzQXBwID0gY29tcG9uZW50ICJVc2VycyBBcHAiICJBY2NvdW50cyBhbmQgQXV0aCIgIkRqYW5nbyBBcHAiCiAgICAgICAgICAgICAgICAgICAgcGhvdG9zQXBwID0gY29tcG9uZW50ICJQaG90b3MgQXBwIiAiUGhvdG8gTG9naWMiICJEamFuZ28gQXBwIgogICAgICAgICAgICAgICAgICAgIGNvbW11bml0aWVzQXBwID0gY29tcG9uZW50ICJDb21tdW5pdGllcyBBcHAiICJDb21tdW5pdHkgTG9naWMiICJEamFuZ28gQXBwIgogICAgICAgICAgICAgICAgICAgIG5ld3NmZWVkQXBwID0gY29tcG9uZW50ICJOZXdzZmVlZCBBcHAiICJGZWVkIExvZ2ljIiAiRGphbmdvIEFwcCIKICAgICAgICAgICAgICAgICAgICBub3RpZmljYXRpb25zQXBwID0gY29tcG9uZW50ICJOb3RpZmljYXRpb25zIEFwcCIgIk5vdGlmaWNhdGlvbnMiICJEamFuZ28gQXBwIgogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAga2Fma2FDb25zdW1lcnMgPSBjb250YWluZXIgIkthZmthIENvbnN1bWVycyIgIkV2ZW50IGNvbnN1bWVycyIgIlB5dGhvbiBEYWVtb25zIiAiV29ya2VyIgogICAgICAgICAgICB9CiAgICAgICAgICAgIAogICAgICAgICAgICBncm91cCAiS2Fma2EgQ2x1c3RlciAoS1JhZnQpIiB7CiAgICAgICAgICAgICAgICBrYWZrYUNsdXN0ZXIgPSBjb250YWluZXIgIkthZmthIENsdXN0ZXIiICIoS1JhZnQpIiAiQXBhY2hlIEthZmthIiAiUXVldWUiCiAgICAgICAgICAgIH0KICAgICAgICAgICAgCiAgICAgICAgICAgIGdyb3VwICJEYXRhYmFzZSBOb2RlIiB7CiAgICAgICAgICAgICAgICBkYXRhYmFzZVByaW1hcnkgPSBjb250YWluZXIgIlByaW1hcnkgRGF0YWJhc2UiICJDb3JlIERCIChXcml0ZXMpIiAiUG9zdGdyZVNRTCIgIkRhdGFiYXNlIgogICAgICAgICAgICB9CiAgICAgICAgICAgIAogICAgICAgICAgICBncm91cCAiRGF0YWJhc2UgUmVwbGljYSBOb2RlIiB7CiAgICAgICAgICAgICAgICBkYXRhYmFzZVJlcGxpY2EgPSBjb250YWluZXIgIlJlYWQgUmVwbGljYXMiICJDb3JlIERCIChSZWFkcykiICJQb3N0Z3JlU1FMIiAiRGF0YWJhc2UiCiAgICAgICAgICAgIH0KICAgICAgICAgICAgCiAgICAgICAgICAgIGdyb3VwICJSZWRpcyBDb3JlIENsdXN0ZXIiIHsKICAgICAgICAgICAgICAgIHJlZGlzUHJpbWFyeSA9IGNvbnRhaW5lciAiUmVkaXMgUHJpbWFyeSIgIkluLW1lbW9yeSBjYWNoZSBtYXN0ZXIgKHdyaXRlcywgY291bnRlcnMsIGxvY2tzKSIgIlJlZGlzIiAiQ2FjaGUiCiAgICAgICAgICAgICAgICByZWRpc1JlcGxpY2EgPSBjb250YWluZXIgIlJlZGlzIFJlcGxpY2FzIiAiSW4tbWVtb3J5IGNhY2hlIHJlcGxpY2FzIChyZWFkcywgbWV0YWRhdGEgcXVlcmllcykiICJSZWRpcyIgIkNhY2hlIgogICAgICAgICAgICB9CgogICAgICAgICAgICBncm91cCAiRGVkaWNhdGVkIFJlZGlzIFNlbnRpbmVsIENsdXN0ZXIiIHsKICAgICAgICAgICAgICAgIHJlZGlzU2VudGluZWwgPSBjb250YWluZXIgIlJlZGlzIFNlbnRpbmVscyIgIkRlZGljYXRlZCAzLW5vZGUgZGlzdHJpYnV0ZWQgY29uc2Vuc3VzIG1vbml0b3JpbmcgYW5kIGF1dG9tYXRlZCBmYWlsb3ZlciAocXVvcnVtIDIpIiAiUmVkaXMgU2VudGluZWwiICJDYWNoZSIKICAgICAgICAgICAgfQoKICAgICAgICAgICAgZ3JvdXAgIlJlZGlzIEZlZWRzIENsdXN0ZXIiIHsKICAgICAgICAgICAgICAgIHJlZGlzRmVlZHNQcmltYXJ5ID0gY29udGFpbmVyICJSZWRpcyBGZWVkcyBQcmltYXJ5IiAiRGVkaWNhdGVkIGluLW1lbW9yeSBjYWNoZSBtYXN0ZXIgZm9yIG5ld3NmZWVkIHRpbWVsaW5lIGxpc3RzIiAiUmVkaXMiICJDYWNoZSIKICAgICAgICAgICAgICAgIHJlZGlzRmVlZHNSZXBsaWNhID0gY29udGFpbmVyICJSZWRpcyBGZWVkcyBSZXBsaWNhIiAiRGVkaWNhdGVkIGluLW1lbW9yeSBjYWNoZSByZXBsaWNhIGZvciBuZXdzZmVlZCB0aW1lbGluZSBsaXN0cyIgIlJlZGlzIiAiQ2FjaGUiCiAgICAgICAgICAgIH0KICAgICAgICB9CgogICAgICAgIGFwcENkbiA9IHNvZnR3YXJlU3lzdGVtICJDbG91ZEZyb250IEhUVFBTIFByb3h5IiAiVGVybWluYXRlcyBUTFMgKEhUVFBTKSBhbmQgZm9yd2FyZHMgdW5jYWNoZWQgZHluYW1pYyByZXF1ZXN0cyB0byB0aGUgQVdTIE5MQiIgIkFXUyBDbG91ZEZyb250IgogICAgICAgIGNkbiA9IHNvZnR3YXJlU3lzdGVtICJDbG91ZEZyb250IENETiIgIkdsb2JhbCBDRE4iICJBV1MgQ2xvdWRGcm9udCIKICAgICAgICBzMyA9IHNvZnR3YXJlU3lzdGVtICJBbWF6b24gUzMiICJPYmplY3QgU3RvcmFnZSIgIkFXUyBTMyIKCiAgICAgICAgIyBFeHRlcm5hbCBSZWxhdGlvbnNoaXBzCiAgICAgICAgdXNlciAtPiBhcHBDZG4gIlZpc2l0cyBzaXRlIChIVFRQUykiCiAgICAgICAgYXBwQ2RuIC0+IG5sYiAiRm9yd2FyZHMgSFRUUCByZXF1ZXN0cyIKICAgICAgICB1c2VyIC0+IGNkbiAiR2V0cyBpbWFnZXMiCiAgICAgICAgY2RuIC0+IHMzICJHZXRzIG9yaWdpbiIKICAgICAgICAKICAgICAgICAjIENvbnRhaW5lciBSZWxhdGlvbnNoaXBzCiAgICAgICAgbmxiIC0+IGxvYWRCYWxhbmNlciAiRGlzdHJpYnV0ZXMgVENQLzgwIGFjcm9zcyBBWnMgKGNoZWNrcyAvaGVhbHRoeikiCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IGNvbnN1bCAiV2F0Y2hlcyBsaXZlIHBob3Rvei1hcHAgYmFja2VuZHMgKHZpYSBsb2NhbCBDb25zdWwgQWdlbnQgJiBDb25zdWwgVGVtcGxhdGUpIgogICAgICAgIHdlYkFwcCAtPiBjb25zdWwgIlJlZ2lzdGVycyBwaG90b3otYXBwICYgcmVwb3J0cyBoZWFsdGggY2hlY2tzICh2aWEgbG9jYWwgQ29uc3VsIEFnZW50KSIKICAgICAgICBsb2FkQmFsYW5jZXIgLT4gd2ViQXBwICJSb3V0ZXMgdHJhZmZpYyIKICAgICAgICB3ZWJBcHAgLT4gZGF0YWJhc2VQcmltYXJ5ICJXcml0ZXMiCiAgICAgICAgd2ViQXBwIC0+IGRhdGFiYXNlUmVwbGljYSAiUmVhZHMiCiAgICAgICAgZGF0YWJhc2VQcmltYXJ5IC0+IGRhdGFiYXNlUmVwbGljYSAiUmVwbGljYXRlcyIKICAgICAgICB3ZWJBcHAgLT4gcmVkaXNTZW50aW5lbCAiRGlzY292ZXJzIGFjdGl2ZSBtYXN0ZXIgJiB0b3BvbG9neSIKICAgICAgICB3ZWJBcHAgLT4gcmVkaXNQcmltYXJ5ICJXcml0ZXMgKGNvdW50ZXJzLCB1c2VyIGxpa2VzLCBsb2NrcykiCiAgICAgICAgd2ViQXBwIC0+IHJlZGlzUmVwbGljYSAiUmVhZHMgKGNhY2hlZCBwaG90b3MsIHVzZXIgbWV0YWRhdGEpIgogICAgICAgIHdlYkFwcCAtPiByZWRpc0ZlZWRzUHJpbWFyeSAiV3JpdGVzICh0aW1lbGluZXMpIgogICAgICAgIHdlYkFwcCAtPiByZWRpc0ZlZWRzUmVwbGljYSAiUmVhZHMgKHRpbWVsaW5lcykiCiAgICAgICAgcmVkaXNGZWVkc1ByaW1hcnkgLT4gcmVkaXNGZWVkc1JlcGxpY2EgIlJlcGxpY2F0ZXMgZGF0YSIKICAgICAgICByZWRpc1NlbnRpbmVsIC0+IHJlZGlzRmVlZHNQcmltYXJ5ICJNb25pdG9ycyBhbmQgdHJpZ2dlcnMgZmFpbG92ZXIiCiAgICAgICAgcmVkaXNTZW50aW5lbCAtPiByZWRpc0ZlZWRzUmVwbGljYSAiTW9uaXRvcnMgYW5kIHJlY29uZmlndXJlcyIKICAgICAgICByZWRpc1ByaW1hcnkgLT4gcmVkaXNSZXBsaWNhICJSZXBsaWNhdGVzIGRhdGEiCiAgICAgICAgcmVkaXNTZW50aW5lbCAtPiByZWRpc1ByaW1hcnkgIk1vbml0b3JzIGFuZCB0cmlnZ2VycyBmYWlsb3ZlciIKICAgICAgICByZWRpc1NlbnRpbmVsIC0+IHJlZGlzUmVwbGljYSAiTW9uaXRvcnMgYW5kIHJlY29uZmlndXJlcyIKICAgICAgICB3ZWJBcHAgLT4gczMgIlVwbG9hZHMiCiAgICAgICAgCiAgICAgICAgd2ViQXBwIC0+IGthZmthQ2x1c3RlciAiUHVibGlzaGVzIGV2ZW50cyAobGlrZXMsIGZvbGxvd3MsIHVwbG9hZHMsIG5vdGlmaWNhdGlvbnMsIGRlbGV0aW9ucykiCiAgICAgICAga2Fma2FDb25zdW1lcnMgLT4ga2Fma2FDbHVzdGVyICJDb25zdW1lcyBldmVudCBiYXRjaGVzIgogICAgICAgIGthZmthQ29uc3VtZXJzIC0+IGRhdGFiYXNlUHJpbWFyeSAiQnVsayB3cml0ZXMgJiB1cGRhdGVzIgogICAgICAgIGthZmthQ29uc3VtZXJzIC0+IHJlZGlzUHJpbWFyeSAiSW52YWxpZGF0ZXMgJiB1cGRhdGVzIGNhY2hlcyIKICAgICAgICBrYWZrYUNvbnN1bWVycyAtPiByZWRpc0ZlZWRzUHJpbWFyeSAiRmFucyBvdXQgdXBsb2FkcyBhbmQgdXBkYXRlcyBmb2xsb3dlciBmZWVkcyIKICAgICAgICBrYWZrYUNvbnN1bWVycyAtPiByZWRpc1NlbnRpbmVsICJEaXNjb3ZlcnMgbWFzdGVyIGFkZHJlc3MiCgogICAgICAgICMgQ29tcG9uZW50IFJlbGF0aW9uc2hpcHMgKEhpZ2gtTGV2ZWwgSW50ZW50KQogICAgICAgIHVzZXJzQXBwIC0+IGRhdGFiYXNlUHJpbWFyeSAiVXNlciBEYXRhIgogICAgICAgIHBob3Rvc0FwcCAtPiBkYXRhYmFzZVByaW1hcnkgIlBob3RvIERhdGEiCiAgICAgICAgcGhvdG9zQXBwIC0+IHJlZGlzUHJpbWFyeSAiQ291bnRlcnMgJiBMaWtlcyIKICAgICAgICBjb21tdW5pdGllc0FwcCAtPiBkYXRhYmFzZVByaW1hcnkgIkNvbW11bml0eSBEYXRhIgogICAgICAgIG5ld3NmZWVkQXBwIC0+IHJlZGlzRmVlZHNQcmltYXJ5ICJUaW1lbGluZSB3cml0ZXMiCiAgICAgICAgbmV3c2ZlZWRBcHAgLT4gcmVkaXNGZWVkc1JlcGxpY2EgIlRpbWVsaW5lIHJlYWRzIgogICAgICAgIG5vdGlmaWNhdGlvbnNBcHAgLT4gZGF0YWJhc2VQcmltYXJ5ICJOb3RpZmljYXRpb25zIgoKICAgICAgICBsb2FkQmFsYW5jZXIgLT4gdXNlcnNBcHAgIlJvdXRlcyIKICAgICAgICBsb2FkQmFsYW5jZXIgLT4gcGhvdG9zQXBwICJSb3V0ZXMiCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IGNvbW11bml0aWVzQXBwICJSb3V0ZXMiCiAgICAgICAgbG9hZEJhbGFuY2VyIC0+IG5ld3NmZWVkQXBwICJSb3V0ZXMiCiAgICAgICAgCiAgICAgICAgcGhvdG9zQXBwIC0+IHMzICJVcGxvYWRzIgogICAgICAgIHBob3Rvc0FwcCAtPiBrYWZrYUNsdXN0ZXIgIlB1Ymxpc2hlcyBsaWtlIGFuZCB1cGxvYWQgZXZlbnRzIgogICAgICAgIHVzZXJzQXBwIC0+IGthZmthQ2x1c3RlciAiUHVibGlzaGVzIGZvbGxvdyBldmVudHMiCiAgICAgICAgbm90aWZpY2F0aW9uc0FwcCAtPiBrYWZrYUNsdXN0ZXIgIlB1Ymxpc2hlcyBub3RpZmljYXRpb24gZXZlbnRzIgogICAgICAgIG5ld3NmZWVkQXBwIC0+IGthZmthQ2x1c3RlciAiUHVibGlzaGVzIGRlbGV0aW9uIGV2ZW50cyIKICAgIH0KCiAgICB2aWV3cyB7CiAgICAgICAgc3lzdGVtQ29udGV4dCBwaG90b3pTeXN0ZW0gIlN5c3RlbUNvbnRleHQiIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGluY2x1ZGUgYXBwQ2RuCiAgICAgICAgICAgIGluY2x1ZGUgY2RuCiAgICAgICAgICAgIGF1dG9MYXlvdXQKICAgICAgICB9CgogICAgICAgIGNvbnRhaW5lciBwaG90b3pTeXN0ZW0gIkNvbnRhaW5lcnMiIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGluY2x1ZGUgYXBwQ2RuCiAgICAgICAgICAgIGluY2x1ZGUgY2RuCiAgICAgICAgICAgIGF1dG9MYXlvdXQKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCB3ZWJBcHAgIkNvbXBvbmVudHMiIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGF1dG9MYXlvdXQKICAgICAgICB9CgogICAgICAgIHN0eWxlcyB7CiAgICAgICAgICAgIGVsZW1lbnQgIkVsZW1lbnQiIHsKICAgICAgICAgICAgICAgIGZvbnRTaXplIDMyCiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiU29mdHdhcmUgU3lzdGVtIiB7CiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiQ29udGFpbmVyIiB7CiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiV2ViQXBwIiB7CiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiV29ya2VyIiB7CiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICNmZmZmZmYKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgICAgIHN0cm9rZSAjMDAwMDAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiUXVldWUiIHsKICAgICAgICAgICAgICAgIHNoYXBlIFBpcGUKICAgICAgICAgICAgICAgIGJhY2tncm91bmQgI2ZmZmZmZgogICAgICAgICAgICAgICAgY29sb3IgIzAwMDAwMAogICAgICAgICAgICAgICAgc3Ryb2tlICMwMDAwMDAKICAgICAgICAgICAgfQogICAgICAgICAgICBlbGVtZW50ICJEYXRhYmFzZSIgewogICAgICAgICAgICAgICAgc2hhcGUgQ3lsaW5kZXIKICAgICAgICAgICAgICAgIGJhY2tncm91bmQgI2ZmZmZmZgogICAgICAgICAgICAgICAgY29sb3IgIzAwMDAwMAogICAgICAgICAgICAgICAgc3Ryb2tlICMwMDAwMDAKICAgICAgICAgICAgfQogICAgICAgICAgICBlbGVtZW50ICJDYWNoZSIgewogICAgICAgICAgICAgICAgc2hhcGUgQ3lsaW5kZXIKICAgICAgICAgICAgICAgIGJhY2tncm91bmQgI2ZmZmZmZgogICAgICAgICAgICAgICAgY29sb3IgIzAwMDAwMAogICAgICAgICAgICAgICAgc3Ryb2tlICMwMDAwMDAKICAgICAgICAgICAgfQogICAgICAgICAgICBlbGVtZW50ICJQZXJzb24iIHsKICAgICAgICAgICAgICAgIHNoYXBlIFBlcnNvbgogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjZmZmZmZmCiAgICAgICAgICAgICAgICBjb2xvciAjMDAwMDAwCiAgICAgICAgICAgICAgICBzdHJva2UgIzAwMDAwMAogICAgICAgICAgICB9CiAgICAgICAgICAgIHJlbGF0aW9uc2hpcCAiUmVsYXRpb25zaGlwIiB7CiAgICAgICAgICAgICAgICBmb250U2l6ZSA0MAogICAgICAgICAgICAgICAgdGhpY2tuZXNzIDMKICAgICAgICAgICAgICAgIGNvbG9yICMwMDAwMDAKICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KfQ==",
     "structurizr.inspection.info" : "0",
     "structurizr.inspection.ignore" : "0",
     "structurizr.inspection.warning" : "0"
@@ -591,7 +607,7 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "22",
+        "id" : "23",
         "x" : 0,
         "y" : 0
       } ],
@@ -600,11 +616,7 @@
       "name" : "Component View: Photoz System - App Servers",
       "order" : 3,
       "relationships" : [ {
-        "id" : "39"
-      }, {
-        "id" : "53"
-      }, {
-        "id" : "54"
+        "id" : "41"
       }, {
         "id" : "55"
       }, {
@@ -633,6 +645,10 @@
         "id" : "67"
       }, {
         "id" : "68"
+      }, {
+        "id" : "69"
+      }, {
+        "id" : "70"
       } ]
     } ],
     "configuration" : {
@@ -706,10 +722,6 @@
         "vertices" : true
       },
       "elements" : [ {
-        "id" : "1",
-        "x" : 0,
-        "y" : 0
-      }, {
         "id" : "3",
         "x" : 0,
         "y" : 0
@@ -769,19 +781,17 @@
         "id" : "22",
         "x" : 0,
         "y" : 0
+      }, {
+        "id" : "23",
+        "x" : 0,
+        "y" : 0
       } ],
       "externalSoftwareSystemBoundariesVisible" : false,
       "key" : "Containers",
       "name" : "Container View: Photoz System",
       "order" : 2,
       "relationships" : [ {
-        "id" : "23"
-      }, {
         "id" : "25"
-      }, {
-        "id" : "26"
-      }, {
-        "id" : "27"
       }, {
         "id" : "28"
       }, {
@@ -819,9 +829,9 @@
       }, {
         "id" : "45"
       }, {
-        "id" : "47"
+        "id" : "46"
       }, {
-        "id" : "48"
+        "id" : "47"
       }, {
         "id" : "49"
       }, {
@@ -830,6 +840,10 @@
         "id" : "51"
       }, {
         "id" : "52"
+      }, {
+        "id" : "53"
+      }, {
+        "id" : "54"
       } ],
       "softwareSystemId" : "2"
     } ],
@@ -842,10 +856,6 @@
         "vertices" : true
       },
       "elements" : [ {
-        "id" : "1",
-        "x" : 0,
-        "y" : 0
-      }, {
         "id" : "2",
         "x" : 0,
         "y" : 0
@@ -857,19 +867,21 @@
         "id" : "22",
         "x" : 0,
         "y" : 0
+      }, {
+        "id" : "23",
+        "x" : 0,
+        "y" : 0
       } ],
       "enterpriseBoundaryVisible" : true,
       "key" : "SystemContext",
       "name" : "System Context View: Photoz System",
       "order" : 1,
       "relationships" : [ {
-        "id" : "24"
-      }, {
-        "id" : "25"
-      }, {
         "id" : "26"
       }, {
-        "id" : "46"
+        "id" : "28"
+      }, {
+        "id" : "48"
       } ],
       "softwareSystemId" : "2"
     } ]

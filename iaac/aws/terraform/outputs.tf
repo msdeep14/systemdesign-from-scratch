@@ -1,6 +1,16 @@
 output "nlb_dns_name" {
   value       = aws_lb.photoz_nlb.dns_name
-  description = "DNS name of the AWS Network Load Balancer. Access the app here via HTTP."
+  description = "Origin DNS name of the AWS Network Load Balancer (restricted to CloudFront via photoz-nlb-sg)."
+}
+
+output "app_cloudfront_domain" {
+  value       = aws_cloudfront_distribution.photoz_app_cdn.domain_name
+  description = "CloudFront domain name for the Photoz app (NLB origin)."
+}
+
+output "app_https_url" {
+  value       = "https://${aws_cloudfront_distribution.photoz_app_cdn.domain_name}"
+  description = "Public HTTPS URL to access the Photoz app via CloudFront."
 }
 
 output "lb_asg_name" {
