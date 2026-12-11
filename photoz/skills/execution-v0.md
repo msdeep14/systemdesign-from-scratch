@@ -1109,7 +1109,7 @@ Restricted NLB ingress (`photoz-nlb-sg`) to AWS CloudFront origin-facing IPs and
 - `structurizr/structurizr:latest validate` / `export` and `calm validate` / `docify` passed (`hasErrors: false, hasWarnings: false`).
 
 
-## Phase: Redis Sentinel AL2023 Bootstrap Fix (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Redis Sentinel AL2023 Bootstrap Fix (Date: 2026-12-11, Commit: e2c13cd43e3dbb394fc8a8f21fa58f533d17f579, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 All 3 `aws_instance.redis_sentinel_node` instances refused connections on port `26379` (`Error 111`), causing `MasterNotFoundError` for `feeds-master` and `mymaster`.
@@ -1123,3 +1123,47 @@ All 3 `aws_instance.redis_sentinel_node` instances refused connections on port `
 ### Verification
 - `terraform -chdir=iaac/aws/terraform fmt -check main.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
 - Extracted `redis_sentinel_node` `user_data` shell script and verified syntax with `bash -n` (`bash -n OK`).
+
+
+## Phase: Graceful Redis Degradation & Fallback (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succeeded and saved to S3/PostgreSQL, but redirecting to `profile_view` crashed with `500` because `get_follower_count` lacked a `RedisError` fallback. `photos/services.py`, `newsfeed/services.py`, and `CACHES["default"]` also had unguarded Redis paths.
+
+### Decisions & Rationale
+- **PostgreSQL fallback on `core` Redis errors (`users/services.py`, `photos/services.py`)**: Caught `(redis_exceptions.RedisError, ValueError)` with warning logs so `get_follower_count` falls back to `db_follower_count`, `get_photo_likes_count` returns `db_likes_count`, `is_photo_liked_by_user` and `toggle_photo_like_redis` check PostgreSQL `Like`, `get_cached_photo` queries DB, and `bulk_record_likes` / follower counter updates never block DB writes.
+- **Pipeline error & format bug fix (`newsfeed/services.py`)**: Initialized `exists_results = []` before `handle_redis_error` in `push_to_feed_cache_bulk` (preventing `UnboundLocalError`) and fixed missing `%s` placeholders in the error message templates.
+- **Ignore exceptions on `django_redis` default cache (`bses/settings.py`)**: Enabled `DJANGO_REDIS_IGNORE_EXCEPTIONS`, `DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS`, and `IGNORE_EXCEPTIONS` on `CACHES["default"]` so `cache.delete` calls log instead of crashing.
+
+### Actions Taken
+- **Modified** `photoz/users/services.py`: Extracted `_adjust_follower_count_redis` and added `RedisError` fallback in `get_follower_count`.
+- **Modified** `photoz/photos/services.py`: Extracted `_is_photo_liked_in_db`, `_fetch_serialized_photo`, and `_update_liked_photos_cache`; added `RedisError` fallbacks across all read/write/consumer Redis helpers.
+- **Modified** `photoz/newsfeed/services.py`: Fixed `push_to_feed_cache_bulk` uninitialized `exists_results` and logging format placeholders.
+- **Modified** `photoz/bses/settings.py`: Enabled `IGNORE_EXCEPTIONS` and `DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS` on `CACHES["default"]`.
+- **Created** `photoz/tests/test_redis_fallback.py`: Added 11 tests covering `MasterNotFoundError` across `profile_view`, `photo_detail`, `photos/services.py`, `users/services.py`, `newsfeed/services.py`, and `settings.py`.
+
+### Verification
+- `python manage.py test tests` passed (`41` tests).
+- `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
+
+
+## Phase: Graceful Redis Degradation & Fallback (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succeeded and saved to S3/PostgreSQL, but redirecting to `profile_view` crashed with `500` because `get_follower_count` lacked a `RedisError` fallback. `photos/services.py`, `newsfeed/services.py`, and `CACHES["default"]` also had unguarded Redis paths.
+
+### Decisions & Rationale
+- **PostgreSQL fallback on `core` Redis errors (`users/services.py`, `photos/services.py`)**: Caught `(redis_exceptions.RedisError, ValueError)` with warning logs so `get_follower_count` falls back to `db_follower_count`, `get_photo_likes_count` returns `db_likes_count`, `is_photo_liked_by_user` and `toggle_photo_like_redis` check PostgreSQL `Like`, `get_cached_photo` queries DB, and `bulk_record_likes` / follower counter updates never block DB writes.
+- **Pipeline error & format bug fix (`newsfeed/services.py`)**: Initialized `exists_results = []` before `handle_redis_error` in `push_to_feed_cache_bulk` (preventing `UnboundLocalError`) and fixed missing `%s` placeholders in the error message templates.
+- **Ignore exceptions on `django_redis` default cache (`bses/settings.py`)**: Enabled `DJANGO_REDIS_IGNORE_EXCEPTIONS`, `DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS`, and `IGNORE_EXCEPTIONS` on `CACHES["default"]` so `cache.delete` calls log instead of crashing.
+
+### Actions Taken
+- **Modified** `photoz/users/services.py`: Extracted `_adjust_follower_count_redis` and added `RedisError` fallback in `get_follower_count`.
+- **Modified** `photoz/photos/services.py`: Extracted `_is_photo_liked_in_db`, `_fetch_serialized_photo`, and `_update_liked_photos_cache`; added `RedisError` fallbacks across all read/write/consumer Redis helpers.
+- **Modified** `photoz/newsfeed/services.py`: Fixed `push_to_feed_cache_bulk` uninitialized `exists_results` and logging format placeholders.
+- **Modified** `photoz/bses/settings.py`: Enabled `IGNORE_EXCEPTIONS` and `DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS` on `CACHES["default"]`.
+- **Created** `photoz/tests/test_redis_fallback.py`: Added 11 tests covering `MasterNotFoundError` across `profile_view`, `photo_detail`, `photos/services.py`, `users/services.py`, `newsfeed/services.py`, and `settings.py`.
+
+### Verification
+- `python manage.py test tests` passed (`41` tests).
+- `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.

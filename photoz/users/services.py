@@ -1,39 +1,54 @@
+import logging
 from collections import defaultdict
 
 from django.db import transaction
 from django.db.models import F, Q
+from redis import exceptions as redis_exceptions
 
 from bses.cache import cache_service
 from users.models import Follow, UserProfile
+
+logger = logging.getLogger("bses")
 
 
 def _get_redis_client(for_write: bool = False):
     return cache_service.get_client("core", for_write=for_write)
 
 
+def _adjust_follower_count_redis(user_id: int, increment: bool) -> None:
+    key = f"user:{user_id}:follower_count"
+    try:
+        master = _get_redis_client(for_write=True)
+        if increment:
+            master.incr(key)
+        else:
+            master.decr(key)
+        master.sadd("users_with_pending_follower_counts", user_id)
+    except (redis_exceptions.RedisError, ValueError) as err:
+        logger.warning("Redis follower count update failed for user %s: %s", user_id, err)
+
+
 def increment_follower_count_redis(user_id: int):
     """Increments the follower count for a user in Redis."""
-    master = _get_redis_client(for_write=True)
-    key = f"user:{user_id}:follower_count"
-    master.incr(key)
-    master.sadd("users_with_pending_follower_counts", user_id)
+    _adjust_follower_count_redis(user_id, increment=True)
 
 
 def decrement_follower_count_redis(user_id: int):
     """Decrements the follower count for a user in Redis."""
-    master = _get_redis_client(for_write=True)
-    key = f"user:{user_id}:follower_count"
-    master.decr(key)
-    master.sadd("users_with_pending_follower_counts", user_id)
+    _adjust_follower_count_redis(user_id, increment=False)
 
 
 def get_follower_count(user_id: int, db_follower_count: int) -> int:
     """Gets the live follower count for a user (Redis delta + DB baseline)."""
     key = f"user:{user_id}:follower_count"
-    delta = _get_redis_client(for_write=False).get(key)
-    if delta is not None:
-        return db_follower_count + int(delta)
-    return db_follower_count
+    try:
+        delta = _get_redis_client(for_write=False).get(key)
+        if delta is not None:
+            return db_follower_count + int(delta)
+        return db_follower_count
+    except (redis_exceptions.RedisError, ValueError) as err:
+        logger.warning("Redis follower count read failed for user %s: %s", user_id, err)
+        return db_follower_count
 
 
 def get_followed_user_ids(user):

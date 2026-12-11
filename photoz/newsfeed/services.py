@@ -177,8 +177,12 @@ def push_to_feed_cache_bulk(user_ids, photo_id):
     for key in cache_keys:
         pipeline.exists(key)
 
-    with handle_redis_error("Failed bulk redis pipeline (exists)", "multiple"):
+    exists_results = []
+    with handle_redis_error("Failed bulk redis pipeline exists (%s): %s", "multiple"):
         exists_results = pipeline.execute()
+
+    if not exists_results:
+        return
 
     # Phase 2: Pipeline to execute LPUSH and LTRIM only on warm caches
     pipeline = client.pipeline(transaction=False)
@@ -190,7 +194,7 @@ def push_to_feed_cache_bulk(user_ids, photo_id):
             commands_queued = True
 
     if commands_queued:
-        with handle_redis_error("Failed bulk redis pipeline (push)", "multiple"):
+        with handle_redis_error("Failed bulk redis pipeline push (%s): %s", "multiple"):
             pipeline.execute()
 
 

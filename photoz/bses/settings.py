@@ -161,6 +161,9 @@ REDIS_HEALTH_CHECK_INTERVAL = int(os.environ.get("REDIS_HEALTH_CHECK_INTERVAL", 
 REDIS_MAX_CONNECTIONS_MASTER = int(os.environ.get("REDIS_MAX_CONNECTIONS_MASTER", "20"))
 REDIS_MAX_CONNECTIONS_REPLICA = int(os.environ.get("REDIS_MAX_CONNECTIONS_REPLICA", "50"))
 
+DJANGO_REDIS_IGNORE_EXCEPTIONS = True
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+
 if REDIS_SENTINELS_ENV:
     REDIS_SENTINELS = [
         (s.split(":")[0], int(s.split(":")[1]) if ":" in s else 26379)
@@ -175,6 +178,7 @@ if REDIS_SENTINELS_ENV:
                 "CLIENT_CLASS": "django_redis.client.SentinelClient",
                 "CONNECTION_FACTORY": "django_redis.pool.SentinelConnectionFactory",
                 "SENTINELS": REDIS_SENTINELS,
+                "IGNORE_EXCEPTIONS": True,
                 "SOCKET_TIMEOUT": REDIS_SOCKET_TIMEOUT,
                 "SOCKET_CONNECT_TIMEOUT": REDIS_CONNECT_TIMEOUT,
                 "CONNECTION_POOL_KWARGS": {
@@ -192,6 +196,7 @@ elif REDIS_URL:
             "LOCATION": REDIS_URL,
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "IGNORE_EXCEPTIONS": True,
                 "SOCKET_TIMEOUT": REDIS_SOCKET_TIMEOUT,
                 "SOCKET_CONNECT_TIMEOUT": REDIS_CONNECT_TIMEOUT,
                 "CONNECTION_POOL_KWARGS": {
