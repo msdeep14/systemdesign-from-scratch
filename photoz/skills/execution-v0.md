@@ -1169,7 +1169,7 @@ When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succ
 - `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
 
 
-## Phase: Redis6 Sentinel Mode Drop-In Override (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Redis6 Sentinel Mode Drop-In Override (Date: 2026-12-11, Commit: 15d35abfbab2eb3f939d80ef99c7f0c0a12740a9, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 On Amazon Linux 2023 (`redis6-6.2.20`), `redis6-sentinel.service` failed at startup with `sentinel directive while not in sentinel mode` because `ExecStart` runs `/usr/bin/redis6-sentinel /etc/redis6/sentinel.conf --daemonize no --supervised systemd` without `--sentinel` and `redis6-sentinel` does not match `redis-sentinel` in `argv[0]`.
@@ -1183,3 +1183,15 @@ On Amazon Linux 2023 (`redis6-6.2.20`), `redis6-sentinel.service` failed at star
 ### Verification
 - `terraform -chdir=iaac/aws/terraform fmt -check main.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
 - Extracted `redis_sentinel_node` `user_data` shell script and verified syntax with `bash -n` (`bash -n OK`).
+
+
+## Phase: Redis Sentinel Debugging Guide (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Created a concise command-focused runbook for locating Redis Sentinel errors in CloudWatch, diagnosing AL2023 Sentinel nodes, verifying quorum, and checking local Docker Compose Sentinels.
+
+### Actions Taken
+- **Created** `photoz/debugging/redis-sentinel.md`: Documented CloudWatch log queries, App-node connectivity tests, Sentinel EC2 service/bootstrap checks, quorum/master inspection commands, common failures, and local Docker Compose checks.
+
+### Verification
+- Checked all referenced paths, service names (`redis6-sentinel`), master names (`mymaster`, `feeds-master`), log groups (`photoz-app-logs`), and Terraform ASG output (`app_server_asg_name`) against the repository.
