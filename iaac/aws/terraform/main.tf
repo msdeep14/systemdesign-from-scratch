@@ -424,6 +424,15 @@ chmod 640 "$CONF_DIR/sentinel.conf"
 command -v restorecon >/dev/null 2>&1 && restorecon -R "$CONF_DIR" "$DATA_DIR" || true
 
 if [ -n "$SERVICE_NAME" ]; then
+    if [ "$SERVICE_NAME" = "redis6-sentinel" ]; then
+        mkdir -p /etc/systemd/system/redis6-sentinel.service.d
+        cat <<DROPIN > /etc/systemd/system/redis6-sentinel.service.d/override.conf
+[Service]
+ExecStart=
+ExecStart=/usr/bin/redis6-sentinel $CONF_DIR/sentinel.conf --sentinel --daemonize no --supervised systemd
+DROPIN
+        systemctl daemon-reload
+    fi
     systemctl enable "$SERVICE_NAME"
     systemctl restart "$SERVICE_NAME"
 else

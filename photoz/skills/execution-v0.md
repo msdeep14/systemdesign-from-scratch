@@ -1147,7 +1147,7 @@ When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succ
 - `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
 
 
-## Phase: Graceful Redis Degradation & Fallback (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Graceful Redis Degradation & Fallback (Date: 2026-12-11, Commit: 34795fe409f035d12735935f47743147a6c2dbf6, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succeeded and saved to S3/PostgreSQL, but redirecting to `profile_view` crashed with `500` because `get_follower_count` lacked a `RedisError` fallback. `photos/services.py`, `newsfeed/services.py`, and `CACHES["default"]` also had unguarded Redis paths.
@@ -1167,3 +1167,19 @@ When Redis Sentinel was unavailable (`MasterNotFoundError`), `upload_photo` succ
 ### Verification
 - `python manage.py test tests` passed (`41` tests).
 - `ruff check .`, `ruff format --check .`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
+
+
+## Phase: Redis6 Sentinel Mode Drop-In Override (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+On Amazon Linux 2023 (`redis6-6.2.20`), `redis6-sentinel.service` failed at startup with `sentinel directive while not in sentinel mode` because `ExecStart` runs `/usr/bin/redis6-sentinel /etc/redis6/sentinel.conf --daemonize no --supervised systemd` without `--sentinel` and `redis6-sentinel` does not match `redis-sentinel` in `argv[0]`.
+
+### Decisions & Rationale
+- **Systemd drop-in override (`iaac/aws/terraform/main.tf`)**: Added `/etc/systemd/system/redis6-sentinel.service.d/override.conf` resetting `ExecStart` to pass `--sentinel`, followed by `systemctl daemon-reload`, preserving the RPM's `Type=notify`, `User=redis6`, and `limit.conf`.
+
+### Actions Taken
+- **Modified** `iaac/aws/terraform/main.tf`: Added systemd drop-in override for `redis6-sentinel` in `aws_instance.redis_sentinel_node` `user_data`.
+
+### Verification
+- `terraform -chdir=iaac/aws/terraform fmt -check main.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
+- Extracted `redis_sentinel_node` `user_data` shell script and verified syntax with `bash -n` (`bash -n OK`).
