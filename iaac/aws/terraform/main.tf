@@ -376,14 +376,33 @@ fi
 # Install redis (AL2023 provides redis6)
 dnf install -y redis6 || dnf install -y redis
 
-mkdir -p /etc/redis /var/lib/redis
-chown -R redis:redis /var/lib/redis /etc/redis
+if systemctl list-unit-files | grep -q '^redis6-sentinel\.service'; then
+    REDIS_USER="redis6"
+    CONF_DIR="/etc/redis6"
+    DATA_DIR="/var/lib/redis6"
+    SERVICE_NAME="redis6-sentinel"
+elif systemctl list-unit-files | grep -q '^redis-sentinel\.service'; then
+    REDIS_USER="redis"
+    CONF_DIR="/etc/redis"
+    DATA_DIR="/var/lib/redis"
+    SERVICE_NAME="redis-sentinel"
+else
+    REDIS_USER="$(id -u redis6 >/dev/null 2>&1 && echo redis6 || echo redis)"
+    CONF_DIR="/etc/redis"
+    DATA_DIR="/var/lib/redis"
+    SERVICE_NAME=""
+fi
 
-cat <<SENTINEL > /etc/redis/sentinel.conf
+mkdir -p "$CONF_DIR" "$DATA_DIR"
+chown "$REDIS_USER:root" "$CONF_DIR"
+chown "$REDIS_USER:$REDIS_USER" "$DATA_DIR"
+chmod 750 "$CONF_DIR" "$DATA_DIR"
+
+cat <<SENTINEL > "$CONF_DIR/sentinel.conf"
 port 26379
 bind 0.0.0.0
 protected-mode no
-dir /var/lib/redis
+dir $DATA_DIR
 
 %{if var.create_redis_node~}
 sentinel monitor ${var.redis_master_name} ${try(aws_instance.redis_node[0].private_ip, "")} 6379 2
@@ -400,18 +419,16 @@ sentinel parallel-syncs ${var.redis_feeds_master_name} 1
 %{endif~}
 SENTINEL
 
-chown redis:redis /etc/redis/sentinel.conf
-chmod 644 /etc/redis/sentinel.conf
+chown "$REDIS_USER:root" "$CONF_DIR/sentinel.conf"
+chmod 640 "$CONF_DIR/sentinel.conf"
+command -v restorecon >/dev/null 2>&1 && restorecon -R "$CONF_DIR" "$DATA_DIR" || true
 
-if systemctl list-unit-files | grep -q redis6-sentinel; then
-    cp /etc/redis/sentinel.conf /etc/redis6/sentinel.conf 2>/dev/null || true
-    systemctl restart redis6-sentinel
-    systemctl enable redis6-sentinel
-elif systemctl list-unit-files | grep -q redis-sentinel; then
-    systemctl restart redis-sentinel
-    systemctl enable redis-sentinel
+if [ -n "$SERVICE_NAME" ]; then
+    systemctl enable "$SERVICE_NAME"
+    systemctl restart "$SERVICE_NAME"
 else
-    nohup redis-server /etc/redis/sentinel.conf --sentinel > /var/log/redis-sentinel.log 2>&1 &
+    REDIS_BIN="$(command -v redis6-server || command -v redis-server)"
+    nohup "$REDIS_BIN" "$CONF_DIR/sentinel.conf" --sentinel > /var/log/redis-sentinel.log 2>&1 &
 fi
 EOF
 

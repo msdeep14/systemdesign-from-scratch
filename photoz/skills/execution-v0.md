@@ -1087,7 +1087,7 @@ Added a dedicated CloudFront HTTPS distribution in front of `aws_lb.photoz_nlb` 
 - `structurizr/structurizr:latest validate` / `export` and `calm validate` / `docify` passed (`hasErrors: false, hasWarnings: false`).
 
 
-## Phase: Chapter 07 — CloudFront-Only NLB Security Group Lockdown (Date: 2026-12-09, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 — CloudFront-Only NLB Security Group Lockdown (Date: 2026-12-09, Commit: e7cfbd8d110e80b51a99e74375b62d7b9dc1d129, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Restricted NLB ingress (`photoz-nlb-sg`) to AWS CloudFront origin-facing IPs and locked Nginx target ingress (`photoz-lb-sg`) to `photoz-nlb-sg` so direct HTTP requests to `nlb_dns_name` are blocked while preserving `/healthz` probes and staying within AWS's 60-rule security group quota.
@@ -1107,3 +1107,19 @@ Restricted NLB ingress (`photoz-nlb-sg`) to AWS CloudFront origin-facing IPs and
 - `terraform fmt -check` (on `security.tf`, `nlb.tf`, `variables.tf`, `main.tf`, `outputs.tf`, `cloudfront.tf`) and `terraform validate` passed (`Success! The configuration is valid.`).
 - `bash -n iaac/aws/terraform/destroy.sh` passed.
 - `structurizr/structurizr:latest validate` / `export` and `calm validate` / `docify` passed (`hasErrors: false, hasWarnings: false`).
+
+
+## Phase: Redis Sentinel AL2023 Bootstrap Fix (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+All 3 `aws_instance.redis_sentinel_node` instances refused connections on port `26379` (`Error 111`), causing `MasterNotFoundError` for `feeds-master` and `mymaster`.
+
+### Decisions & Rationale
+- **Match AL2023 `redis6` user and paths (`iaac/aws/terraform/main.tf`)**: Amazon Linux 2023's `redis6` package creates user `redis6`, `/etc/redis6/sentinel.conf` (`redis6:root`, mode `0640`), and `/var/lib/redis6` (`redis6:redis6`), so `chown -R redis:redis` under `set -e` aborted `user_data` before `sentinel.conf` was written or `redis6-sentinel` started. Detected `redis6-sentinel.service` vs `redis-sentinel.service`, wrote directly to the matching directory with `0640`/`0750` ownership, ran `restorecon` if present, and enabled/restarted the service.
+
+### Actions Taken
+- **Modified** `iaac/aws/terraform/main.tf`: Updated `aws_instance.redis_sentinel_node` `user_data` to detect `redis6-sentinel` vs `redis-sentinel` user, directories, permissions, and service binary.
+
+### Verification
+- `terraform -chdir=iaac/aws/terraform fmt -check main.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
+- Extracted `redis_sentinel_node` `user_data` shell script and verified syntax with `bash -n` (`bash -n OK`).
