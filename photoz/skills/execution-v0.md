@@ -1273,3 +1273,51 @@ Added a bulk seeding management command so `photos_photo` and its `idx_photo_cap
 ### Verification
 - `python manage.py test tests.test_seed_write_scale_photos` (`1` test in `0.084s`) and `python manage.py test tests` (`43` tests in `3.973s`) passed.
 - `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.19`, threshold `high`) passed.
+
+
+## Phase: Chapter 07 DB Write Scaling — Local Calibration, Consul Fix & Benchmark Script (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Built and ran the end-to-end `POST /photos/upload/` bottleneck benchmark against the live local Docker stack (`USE_S3=True`, `500,232` seeded `photos_photo` rows / `242 MB` total table+index size) and calibrated Consul, Gunicorn, PgBouncer, and DB limits after observing real runtime bottlenecks.
+
+### Decisions & Rationale
+- **Consul check resilience (`photoz/consul/web.json`, `photoz/consul/local/web.json`)**: Initial test at `300` concurrency caused Consul's `2s` `web-ping` check on `/` to time out, marking `photoz-app` critical and triggering `19,439` `HTTP 502` responses from Nginx. Increased check `"timeout"` from `"2s"` to `"8s"` and added `"failures_before_critical": 2` so overloaded DB writes do not cause premature proxy removal.
+- **Gunicorn & Single-DB calibration (`docker-compose.yml`, `docker-compose-db.yml`, `pgbouncer.ini`)**: Because `USE_S3=True` over WAN takes ~150ms/upload locally and PgBouncer applies `query_wait_timeout`/`query_timeout` per individual SQL statement (4 queries per upload), tuned local `web` to `--threads 128`, local `db` to `0.10 CPU / 256M`, AWS `db` (`docker-compose-db.yml`) to `0.5 CPU / 512M`, and `pgbouncer.ini` `query_wait_timeout = 1` / `query_timeout = 1`.
+- **Setup concurrency (`chapter07/db-write-scaling/benchmark_write_bottleneck.py`)**: Reduced user-signup setup workers from `20` to `4` with `retries=2` so `450/450` sessions prepare cleanly even against a `0.10` CPU DB (`UPPER(username_display)` check).
+
+### Actions Taken
+- **Modified** `photoz/consul/local/web.json` & `photoz/consul/web.json`: Set `timeout: "8s"` and `failures_before_critical: 2`.
+- **Modified** `photoz/pgbouncer/pgbouncer.ini`: Calibrated `query_wait_timeout = 1` and `query_timeout = 1`.
+- **Modified** `photoz/docker-compose.yml` & `photoz/docker-compose-db.yml`: Set local `web` `--threads 128`, local `db` `0.10 CPU / 256M`, and AWS `db` `0.5 CPU / 512M`.
+- **Created** `chapter07/db-write-scaling/benchmark_write_bottleneck.py`: Stepped end-to-end `POST /photos/upload/` load test with `--self-test` and failure breakdown.
+- **Updated** `chapter07/db-write-scaling/README.md`: Added local and AWS runbooks, fixed PgBouncer `-h 127.0.0.1` `SHOW POOLS` command, and added CloudWatch Insights queries.
+
+### Verification
+- `benchmark_write_bottleneck.py --self-test`, `ruff check`, `ruff format --check`, and `docker compose config --quiet` passed.
+- Live local Docker run (`--stages 50,150,300,450 --duration 20`, `450/450` sessions):
+  - `50` conc: `1101/1104` OK (`45.0 OK/s`, `3` `http_500`, `p50=673ms`).
+  - `150` conc: `2217/2267` OK (`96.8 OK/s`, `50` `http_500`, `p50=1322ms`).
+  - `300` conc: `1388/2097` OK (`57.8 OK/s`, `709` `http_500` / `33.8%`, `p50=3241ms`, `p99=5692ms`).
+  - `450` conc: `1686/2840` OK (`70.9 OK/s`, `1154` `http_500` / `40.6%`, `p95=5371ms`, `p99=6171ms`, `0` `http_502`/`504`).
+- Observed `OperationalError` + EMF `"StatusCode": 500` (`DatabaseLatency` ~`3080ms`) in `web` logs and `pooler error: query timeout` in `pgbouncer` logs.
+
+
+## Phase: Chapter 07 DB Write Scaling — Uncapped AWS DB & OOM-Safe App Capacity (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Removed artificial Docker CPU/RAM caps from `docker-compose-db.yml` so AWS tests run at full EC2 capacity (`t3.small` DB with 2 GiB RAM) against 6 OOM-safe App instances (`t3.large` in `terraform.tfvars`, `t3.medium` default in `variables.tf`), using 5M seeded rows (`~2.4 GB`) to exceed DB RAM naturally.
+
+### Decisions & Rationale
+- **Uncapped `photoz/docker-compose-db.yml`**: Removed `deploy.resources.limits` (`0.5 CPU / 512M`) on `db` while retaining `log_min_duration_statement=500`.
+- **OOM-safe App sizing (`iaac/aws/terraform/variables.tf`, `terraform.tfvars`)**: Kept `app_instance_type = "t3.large"` (8 GiB RAM) in `terraform.tfvars` and raised `variables.tf` default from `t3.micro` (1 GiB) to `t3.medium` (4 GiB) because `docker-compose-app.yml` allocates `1536M` (`web`) + `1G` (`consumers`), which would risk OOM on `t3.small` (2 GiB). Set `db_instance_type = "t3.small"`, `app_desired_capacity = 6`, and `app_max_size = 8`.
+- **Local DB memory headroom (`photoz/docker-compose.yml`)**: Increased local `db` memory cap from `256M` to `384M` (keeping `cpus: '0.10'`) to leave margin above observed `253.6 MiB` RSS.
+
+### Actions Taken
+- **Modified** `photoz/docker-compose-db.yml`: Removed `deploy.resources.limits` on `db`.
+- **Modified** `photoz/docker-compose.yml`: Updated local `db` memory limit (`256M` -> `384M`).
+- **Modified** `iaac/aws/terraform/variables.tf` & `iaac/aws/terraform/terraform.tfvars`: Set `db_instance_type = "t3.small"`, `app_desired_capacity = 6`, `app_max_size = 8`, and `app_instance_type` default `"t3.medium"` (`"t3.large"` in `terraform.tfvars`).
+- **Modified** `chapter07/db-write-scaling/README.md`: Updated AWS runbook for uncapped `t3.small` DB, `6` OOM-safe App nodes, and `5,000,000` seeded rows.
+
+### Verification
+- `terraform -chdir=iaac/aws/terraform fmt -check variables.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
+- `docker compose -f photoz/docker-compose.yml config --quiet` and `docker compose -f photoz/docker-compose-db.yml config --quiet` passed.

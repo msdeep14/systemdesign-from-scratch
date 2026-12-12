@@ -11,8 +11,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '0.10'
+          memory: 384M
     environment:
       POSTGRES_DB: bses
       POSTGRES_USER: postgres
@@ -124,7 +124,7 @@ services:
     restart: always
     # Override port to 5432 and host to db just for migrations to bypass PgBouncer (transaction mode breaks migrations)
     command: >
-      bash -c "POSTGRES_HOST=db POSTGRES_PORT=5432 python manage.py migrate && python manage.py collectstatic --noinput && gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 32 --keep-alive 65 --timeout 120 bses.wsgi:application"
+      bash -c "POSTGRES_HOST=db POSTGRES_PORT=5432 python manage.py migrate && python manage.py collectstatic --noinput && gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 128 --keep-alive 65 --timeout 120 bses.wsgi:application"
     volumes:
       - .:/app
     env_file:

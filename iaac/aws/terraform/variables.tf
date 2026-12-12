@@ -119,19 +119,19 @@ variable "lb_max_size" {
 
 variable "app_instance_type" {
   type        = string
-  default     = "t3.micro"
+  default     = "t3.medium"
   description = "EC2 instance type for the App nodes"
 }
 
 variable "app_desired_capacity" {
   type        = number
-  default     = 4
+  default     = 6
   description = "Desired number of App instances in the Auto Scaling Group"
 }
 
 variable "app_max_size" {
   type        = number
-  default     = 6
+  default     = 8
   description = "Maximum number of App instances in the Auto Scaling Group"
 }
 
@@ -143,7 +143,7 @@ variable "app_min_size" {
 
 variable "db_instance_type" {
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
   description = "EC2 instance type for the Primary Database node"
 }
 

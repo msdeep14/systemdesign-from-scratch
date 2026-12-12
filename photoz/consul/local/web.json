@@ -9,7 +9,8 @@
       "http": "http://web:8000/",
       "header": { "Host": ["localhost"] },
       "interval": "10s",
-      "timeout": "2s"
+      "timeout": "8s",
+      "failures_before_critical": 2
     }
   }
 }

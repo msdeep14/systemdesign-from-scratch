@@ -10,11 +10,6 @@ services:
         "-c", "max_connections=20",
         "-c", "log_min_duration_statement=500"
       ]
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 1G
     env_file:
       - .env
     volumes:
