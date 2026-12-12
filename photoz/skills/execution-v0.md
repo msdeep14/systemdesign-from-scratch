@@ -1216,7 +1216,7 @@ Tuned `nlb-sim` (HAProxy) and `nginx` proxy connection limits and upstream keepa
 - `haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg` exited `0` inside `haproxy:2.9-alpine`.
 
 
-## Phase: Chapter 07 DB Write Scaling — Layer 2 App & S3 Pool Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 DB Write Scaling — Layer 2 App & S3 Pool Tuning (Date: 2026-12-12, Commit: 4ca822c868c78547f0fcc0230177350c03066202, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Scaled Gunicorn `gthread` worker/thread capacity, aligned Gunicorn keepalive above Nginx's `65s` idle timeout, expanded `botocore`'s S3 connection pool, and raised AWS App ASG default capacity so `USE_S3=True` upload concurrency reaches PgBouncer and PostgreSQL instead of stalling in Gunicorn.
@@ -1237,3 +1237,21 @@ Scaled Gunicorn `gthread` worker/thread capacity, aligned Gunicorn keepalive abo
 - `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
 - `terraform -chdir=iaac/aws/terraform fmt -check variables.tf` and `terraform -chdir=iaac/aws/terraform validate` passed.
 - `docker compose config --quiet` passed for `photoz/docker-compose.yml` and `photoz/docker-compose-app.yml`.
+
+
+## Phase: Chapter 07 DB Write Scaling — Layer 3 PgBouncer & PostgreSQL Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Configured PgBouncer fail-fast timeouts and realistic single-leader PostgreSQL resource caps with slow-query logging so write saturation fails deterministically with `HTTP 500` (`OperationalError`) and observable metrics instead of hanging silently into `504` timeouts.
+
+### Decisions & Rationale
+- **PgBouncer pool & fail-fast timeouts (`photoz/pgbouncer/pgbouncer.ini`)**: Set `default_pool_size = 16`, `reserve_pool_size = 2`, `reserve_pool_timeout = 2` (keeping `16 + 2 + 2 = 20` within Postgres `max_connections=20` while leaving headroom for direct `5432` admin tasks), and added `query_wait_timeout = 5` + `query_timeout = 5` so overloaded writes fail in 5s without affecting direct port `5432` `migrate`/`pg_dump`/seeding.
+- **PostgreSQL slow-query logging & single-leader limits (`docker-compose.yml`, `docker-compose-db.yml`)**: Enabled `-c log_min_duration_statement=500` and added single-leader limits (`0.5 CPU / 512M` locally in `docker-compose.yml`, `1.0 CPU / 1G` in `docker-compose-db.yml`).
+
+### Actions Taken
+- **Modified** `photoz/pgbouncer/pgbouncer.ini`: Updated `default_pool_size` (`16`) and added `reserve_pool_size`, `reserve_pool_timeout`, `query_wait_timeout`, `query_timeout`.
+- **Modified** `photoz/docker-compose.yml` & `photoz/docker-compose-db.yml`: Added `log_min_duration_statement=500` and `deploy.resources.limits` on `db`.
+
+### Verification
+- `docker compose config --quiet` passed for `photoz/docker-compose.yml` and `photoz/docker-compose-db.yml`.
+- Verified `pgbouncer.ini` parses cleanly inside `edoburu/pgbouncer:latest` (`PgBouncer 1.25.2`, `listening on 127.0.0.1:6432`, zero errors).
