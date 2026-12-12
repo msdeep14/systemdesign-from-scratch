@@ -125,13 +125,13 @@ variable "app_instance_type" {
 
 variable "app_desired_capacity" {
   type        = number
-  default     = 2
+  default     = 4
   description = "Desired number of App instances in the Auto Scaling Group"
 }
 
 variable "app_max_size" {
   type        = number
-  default     = 4
+  default     = 6
   description = "Maximum number of App instances in the Auto Scaling Group"
 }
 

@@ -1197,7 +1197,7 @@ Created a concise command-focused runbook for locating Redis Sentinel errors in 
 - Checked all referenced paths, service names (`redis6-sentinel`), master names (`mymaster`, `feeds-master`), log groups (`photoz-app-logs`), and Terraform ASG output (`app_server_asg_name`) against the repository.
 
 
-## Phase: Chapter 07 DB Write Scaling — Layer 1 LB & Nginx Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 DB Write Scaling — Layer 1 LB & Nginx Tuning (Date: 2026-12-12, Commit: e5f9a32910004b4ea159990e714e1fabee5b8d4f, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Tuned `nlb-sim` (HAProxy) and `nginx` proxy connection limits and upstream keepalive pooling so high-concurrency write tests bottleneck at PostgreSQL rather than the proxy tier.
@@ -1214,3 +1214,26 @@ Tuned `nlb-sim` (HAProxy) and `nginx` proxy connection limits and upstream keepa
 - `docker compose config --quiet` passed for `docker-compose.yml` and `docker-compose-lb.yml`.
 - Built `photoz-nginx-lb-1`/`2` and ran `nginx -t` on both active and fallback rendered templates (`syntax is ok`).
 - `haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg` exited `0` inside `haproxy:2.9-alpine`.
+
+
+## Phase: Chapter 07 DB Write Scaling — Layer 2 App & S3 Pool Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Scaled Gunicorn `gthread` worker/thread capacity, aligned Gunicorn keepalive above Nginx's `65s` idle timeout, expanded `botocore`'s S3 connection pool, and raised AWS App ASG default capacity so `USE_S3=True` upload concurrency reaches PgBouncer and PostgreSQL instead of stalling in Gunicorn.
+
+### Decisions & Rationale
+- **Gunicorn `gthread` (`--workers 4 --threads 32 --keep-alive 65`) (`docker-compose.yml`, `docker-compose-app.yml`)**: Raises per-node concurrent upload slots to `128` without adding `gevent`/`psycogreen` C-extension risk, and sets `--keep-alive 65` to prevent Nginx keepalive reuse `502` races. Bumped `docker-compose-app.yml` web memory limit to `1536M` for headroom.
+- **`AWS_S3_CLIENT_CONFIG = Config(max_pool_connections=64)` (`bses/settings.py`)**: Prevents `botocore` from capping `urllib3` S3 pools at its default `10` connections per worker process under `32` threads.
+- **AWS App ASG defaults (`iaac/aws/terraform/variables.tf`)**: Raised `app_desired_capacity` default from `2` to `4` and `app_max_size` from `4` to `6`.
+
+### Actions Taken
+- **Modified** `photoz/bses/settings.py`: Imported `botocore.config.Config` and configured `AWS_S3_CLIENT_CONFIG` when `USE_S3=True`.
+- **Modified** `photoz/docker-compose.yml` & `photoz/docker-compose-app.yml`: Updated Gunicorn command flags and app container memory limit (`1536M`).
+- **Modified** `iaac/aws/terraform/variables.tf`: Updated `app_desired_capacity` (`4`) and `app_max_size` (`6`) defaults.
+- **Created** `photoz/tests/test_s3_client_config.py`: Added unit test verifying `AWS_S3_CLIENT_CONFIG.max_pool_connections == 64` when `USE_S3=True`.
+
+### Verification
+- `python manage.py test tests` passed (`42` tests in `3.938s`).
+- `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.20`, threshold `high`) passed.
+- `terraform -chdir=iaac/aws/terraform fmt -check variables.tf` and `terraform -chdir=iaac/aws/terraform validate` passed.
+- `docker compose config --quiet` passed for `photoz/docker-compose.yml` and `photoz/docker-compose-app.yml`.

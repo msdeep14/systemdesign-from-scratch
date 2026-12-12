@@ -14,6 +14,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+from botocore.config import Config
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -311,6 +313,7 @@ if USE_S3:
     AWS_QUERYSTRING_AUTH = (
         os.environ.get("AWS_QUERYSTRING_AUTH", "False") == "True" if AWS_S3_CUSTOM_DOMAIN else True
     )
+    AWS_S3_CLIENT_CONFIG = Config(max_pool_connections=64)
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",

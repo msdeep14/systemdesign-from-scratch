@@ -5,7 +5,7 @@ services:
     build: .
     restart: always
     command: >
-      bash -c "python manage.py collectstatic --noinput && gunicorn --bind 0.0.0.0:8000 --workers 2 --threads 8 --timeout 120 bses.wsgi:application"
+      bash -c "python manage.py collectstatic --noinput && gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 32 --keep-alive 65 --timeout 120 bses.wsgi:application"
     volumes:
       - .:/app
     expose:
@@ -16,7 +16,7 @@ services:
       resources:
         limits:
           cpus: '2.0'
-          memory: 1G
+          memory: 1536M
     logging:
       driver: awslogs
       options:
