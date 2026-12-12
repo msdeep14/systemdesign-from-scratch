@@ -1275,7 +1275,7 @@ Added a bulk seeding management command so `photos_photo` and its `idx_photo_cap
 - `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.19`, threshold `high`) passed.
 
 
-## Phase: Chapter 07 DB Write Scaling — Local Calibration, Consul Fix & Benchmark Script (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 DB Write Scaling — Local Calibration, Consul Fix & Benchmark Script (Date: 2026-12-12, Commit: f037d866c9537ccaa6085a3a20eb8ec694ee78a5, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Built and ran the end-to-end `POST /photos/upload/` bottleneck benchmark against the live local Docker stack (`USE_S3=True`, `500,232` seeded `photos_photo` rows / `242 MB` total table+index size) and calibrated Consul, Gunicorn, PgBouncer, and DB limits after observing real runtime bottlenecks.
@@ -1302,7 +1302,7 @@ Built and ran the end-to-end `POST /photos/upload/` bottleneck benchmark against
 - Observed `OperationalError` + EMF `"StatusCode": 500` (`DatabaseLatency` ~`3080ms`) in `web` logs and `pooler error: query timeout` in `pgbouncer` logs.
 
 
-## Phase: Chapter 07 DB Write Scaling — Uncapped AWS DB & OOM-Safe App Capacity (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 DB Write Scaling — Uncapped AWS DB & OOM-Safe App Capacity (Date: 2026-12-12, Commit: 6dff780be031ef8078d6eb29733466351f793123, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Removed artificial Docker CPU/RAM caps from `docker-compose-db.yml` so AWS tests run at full EC2 capacity (`t3.small` DB with 2 GiB RAM) against 6 OOM-safe App instances (`t3.large` in `terraform.tfvars`, `t3.medium` default in `variables.tf`), using 5M seeded rows (`~2.4 GB`) to exceed DB RAM naturally.
@@ -1321,3 +1321,40 @@ Removed artificial Docker CPU/RAM caps from `docker-compose-db.yml` so AWS tests
 ### Verification
 - `terraform -chdir=iaac/aws/terraform fmt -check variables.tf` and `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
 - `docker compose -f photoz/docker-compose.yml config --quiet` and `docker compose -f photoz/docker-compose-db.yml config --quiet` passed.
+
+
+## Phase: Chapter 07 DB Write Scaling — Temporary AWS Load Generator Terraform (Date: 2026-12-14, Commit: 080da0aee6fcf3e984f184a9e96c0b8298734ace, Model: Antigravity)
+
+### Context
+Added a conditional, temporary in-region EC2 load generator to Terraform so future Chapter 07 baseline and sharding benchmarks run inside `ap-south-1` without hitting laptop WAN concurrency caps.
+
+### Decisions & Rationale
+- **Instance sizing (`t3.medium` default)**: Provides 2 vCPUs, 4 GiB RAM, and up to 5 Gbps network so 500–1,000 concurrent HTTPS threads (`requests.Session` TLS connections) do not bottleneck on the client side.
+- **Boolean `.tfvars` toggle (`create_load_generator = false`)**: Kept `create_load_generator` disabled by default and isolated the temporary SG, EC2 instance, and outputs in `iaac/aws/terraform/load_generator.tf` for easy teardown (`create_load_generator = false` or deleting the file).
+- **Boot dependencies (`user_data`)**: Installed `git`, `awscli`, `python3`, `python3-requests`, and `python3-pil` via `apt` (avoiding Ubuntu PEP 668 global `pip` restrictions), raised `ubuntu` `nofile` limit to `65535` and `ip_local_port_range` to `1024 65535`, cloned the repository, and verified `benchmark_write_bottleneck.py --self-test`. Restricted SSH (`22`) to `local.my_ip_cidr`.
+
+### Actions Taken
+- **Created** `iaac/aws/terraform/load_generator.tf`: Added temporary `aws_security_group.load_generator`, `aws_instance.load_generator`, and IP/SSH outputs gated by `var.create_load_generator`.
+- **Modified** `iaac/aws/terraform/variables.tf`: Added `create_load_generator`, `load_generator_instance_type`, and `load_generator_key_name`.
+- **Updated** `docs/superpowers/plans/2026-12-12-postgres-horizontal-sharding.md`: Documented EC2 sizing, `.tfvars` flag, dependencies, OS limits, and run steps under Section 0.
+
+### Verification
+- `terraform -chdir=iaac/aws/terraform fmt -check -diff load_generator.tf variables.tf` passed.
+- `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
+
+
+## Phase: Chapter 07 DB Write Scaling — EC2 Benchmark Analysis & Extension Guide (Date: 2026-12-15, Commit: 080da0aee6fcf3e984f184a9e96c0b8298734ace, Model: Antigravity)
+
+### Context
+Completed AWS EC2 load-generator baseline runs (`USE_S3=True`, `6 × t3.large` App nodes, `1 × t3.small` DB) up through `5,229,468` seeded rows (`2,466 MB` total, `630 MB` GIN index) and documented observed bottlenecks, per-node inspection commands, and next extension paths.
+
+### Decisions & Rationale
+- **Identified App CPU ceiling ahead of Postgres (`~460–495 OK/s`)**: `t3.large` only provides 2 vCPUs (`200%` max), and `web` (`~138%`) plus co-located Kafka `consumers` (`~62%`) maxed out all 12 App vCPUs before single-leader Postgres saturated (`32,326` inserts averaged `1.52 ms` with `fastupdate = off` and stats reset; `sv_active = 0`, `cl_waiting = 0`).
+- **Load-gen multi-process split**: Splitting 1 Python load client (`110%` CPU) into 2 processes (`54.5% + 54.5%`) eliminated client GIL limits cleanly (`495.1 OK/s` peak).
+- **Clear documentation structure**: Updated `chapter07/db-write-scaling/README.md` with explicit host labels and verification commands (row counts, Consul healthy count, `docker stats`, PgBouncer `SHOW POOLS`, `pg_stat_statements_reset()`) plus future test extensions (`consumers` separation, `c6i.xlarge` App nodes, longer runs for dirty-page flush/credits, pure-DB write comparison, `--skip-db` teardown).
+
+### Actions Taken
+- **Updated** `chapter07/db-write-scaling/README.md`: Replaced stale Docker load-gen steps with EC2 `load_generator.tf` instructions, added per-node inspection commands, documented 2026-12-15 AWS Runs 3–6 and root-cause analysis, and added Section 5 (Further Extension Directions).
+
+### Verification
+- Verified all metrics, SQL outputs, and compose/command names directly against observed 2026-12-12 and 2026-12-15 terminal runs and `iaac/aws/terraform/load_generator.tf`.

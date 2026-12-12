@@ -316,3 +316,22 @@ variable "existing_consul_sg_id" {
   default     = ""
   description = "Existing security group ID for Consul servers when create_security_groups is false"
 }
+
+# --- Temporary Load Generator EC2 (Chapter 07 Benchmarks) ---
+variable "create_load_generator" {
+  type        = bool
+  default     = false
+  description = "Set to true in .tfvars to provision a temporary in-region EC2 load generator for Chapter 07 benchmarks"
+}
+
+variable "load_generator_instance_type" {
+  type        = string
+  default     = "t3.medium"
+  description = "EC2 instance type for the temporary load generator (2 vCPU / 4 GiB avoids TLS/thread bottlenecks)"
+}
+
+variable "load_generator_key_name" {
+  type        = string
+  default     = ""
+  description = "Name of the AWS Key Pair for the temporary load generator EC2 (defaults to app_key_name)"
+}
