@@ -14,6 +14,8 @@ upstream photoz_web {
     # Fallback: no healthy backends. Nginx stays alive and serves 502.
     server 127.0.0.1:65535 down;
     {{- end }}
+
+    keepalive 128;
 }
 
 server {
@@ -30,6 +32,8 @@ server {
 
     location / {
         proxy_pass http://photoz_web;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header Host $host;

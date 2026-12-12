@@ -1185,7 +1185,7 @@ On Amazon Linux 2023 (`redis6-6.2.20`), `redis6-sentinel.service` failed at star
 - Extracted `redis_sentinel_node` `user_data` shell script and verified syntax with `bash -n` (`bash -n OK`).
 
 
-## Phase: Redis Sentinel Debugging Guide (Date: 2026-12-11, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Redis Sentinel Debugging Guide (Date: 2026-12-11, Commit: f8c2e1585ca0bffc579f8180840f846ec6792b11, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Created a concise command-focused runbook for locating Redis Sentinel errors in CloudWatch, diagnosing AL2023 Sentinel nodes, verifying quorum, and checking local Docker Compose Sentinels.
@@ -1195,3 +1195,22 @@ Created a concise command-focused runbook for locating Redis Sentinel errors in 
 
 ### Verification
 - Checked all referenced paths, service names (`redis6-sentinel`), master names (`mymaster`, `feeds-master`), log groups (`photoz-app-logs`), and Terraform ASG output (`app_server_asg_name`) against the repository.
+
+
+## Phase: Chapter 07 DB Write Scaling — Layer 1 LB & Nginx Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Tuned `nlb-sim` (HAProxy) and `nginx` proxy connection limits and upstream keepalive pooling so high-concurrency write tests bottleneck at PostgreSQL rather than the proxy tier.
+
+### Decisions & Rationale
+- **HAProxy `maxconn 4096` (`photoz/nlb-sim/haproxy.cfg`)**: Raised from `1024` for high-concurrency local write benchmarks.
+- **Nginx `worker_connections 4096` + `keepalive 128` (`photoz/nginx/nginx.conf`, `Dockerfile`, `nginx.conf.ctmpl`)**: Raised per-worker connection cap above `1024` and enabled HTTP/1.1 persistent connections to `photoz_web` to prevent ephemeral port exhaustion.
+
+### Actions Taken
+- **Modified** `photoz/nlb-sim/haproxy.cfg`, `photoz/nginx/Dockerfile`, `photoz/nginx/nginx.conf.ctmpl`.
+- **Created** `photoz/nginx/nginx.conf`.
+
+### Verification
+- `docker compose config --quiet` passed for `docker-compose.yml` and `docker-compose-lb.yml`.
+- Built `photoz-nginx-lb-1`/`2` and ran `nginx -t` on both active and fallback rendered templates (`syntax is ok`).
+- `haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg` exited `0` inside `haproxy:2.9-alpine`.
