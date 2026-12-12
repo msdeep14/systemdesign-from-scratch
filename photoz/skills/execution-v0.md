@@ -1239,7 +1239,7 @@ Scaled Gunicorn `gthread` worker/thread capacity, aligned Gunicorn keepalive abo
 - `docker compose config --quiet` passed for `photoz/docker-compose.yml` and `photoz/docker-compose-app.yml`.
 
 
-## Phase: Chapter 07 DB Write Scaling — Layer 3 PgBouncer & PostgreSQL Tuning (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+## Phase: Chapter 07 DB Write Scaling — Layer 3 PgBouncer & PostgreSQL Tuning (Date: 2026-12-12, Commit: 21572411bd03e956ba3bcb7a5feeb4067c9df7b3, Model: Gemini 4 Hydrogen Extra High)
 
 ### Context
 Configured PgBouncer fail-fast timeouts and realistic single-leader PostgreSQL resource caps with slow-query logging so write saturation fails deterministically with `HTTP 500` (`OperationalError`) and observable metrics instead of hanging silently into `504` timeouts.
@@ -1255,3 +1255,21 @@ Configured PgBouncer fail-fast timeouts and realistic single-leader PostgreSQL r
 ### Verification
 - `docker compose config --quiet` passed for `photoz/docker-compose.yml` and `photoz/docker-compose-db.yml`.
 - Verified `pgbouncer.ini` parses cleanly inside `edoburu/pgbouncer:latest` (`PgBouncer 1.25.2`, `listening on 127.0.0.1:6432`, zero errors).
+
+
+## Phase: Chapter 07 DB Write Scaling — Layer 4 Scale Seed Command (Date: 2026-12-12, Commit: Pending, Model: Gemini 4 Hydrogen Extra High)
+
+### Context
+Added a bulk seeding management command so `photos_photo` and its `idx_photo_caption_trgm` GIN trigram index grow beyond PostgreSQL `shared_buffers` (`128MB`) and DB container RAM before running write-scaling load tests.
+
+### Decisions & Rationale
+- **Standalone `seed_write_scale_photos` (`photoz/photos/management/commands/seed_write_scale_photos.py`)**: Bulk-creates `write_seed_*` `User` records and `Photo` rows with `@`-free multi-word hashtag captions in `1000`-row batches on `default` so re-runs are idempotent and GIN index updates mirror real write pressure. Avoided importing `users.models` inside `photos` to preserve the `import-linter` domain independence contract.
+- **TDD unit test (`photoz/tests/test_seed_write_scale_photos.py`)**: Verified user/photo counts, non-empty `@`-free captions, and idempotent re-execution.
+
+### Actions Taken
+- **Created** `photoz/photos/management/commands/seed_write_scale_photos.py`.
+- **Created** `photoz/tests/test_seed_write_scale_photos.py`.
+
+### Verification
+- `python manage.py test tests.test_seed_write_scale_photos` (`1` test in `0.084s`) and `python manage.py test tests` (`43` tests in `3.973s`) passed.
+- `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer` (`Score 0.19`, threshold `high`) passed.
