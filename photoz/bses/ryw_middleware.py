@@ -7,7 +7,22 @@ FORCE_PRIMARY_COOKIE = "force_primary"
 FORCE_PRIMARY_TTL_SECONDS = 5
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
-__all__ = ["ReadYourWritesMiddleware", "is_primary_forced"]
+__all__ = [
+    "ReadYourWritesMiddleware",
+    "get_force_primary_until",
+    "is_primary_forced",
+    "set_force_primary_until",
+]
+
+
+def get_force_primary_until() -> float:
+    """Return the monotonic epoch deadline until which reads must use primary."""
+    return getattr(_local, "force_primary_until", 0.0)
+
+
+def set_force_primary_until(expires_at: float) -> None:
+    """Propagate a force-primary deadline onto the current thread (e.g., thread pool workers)."""
+    _local.force_primary_until = expires_at
 
 
 def is_primary_forced() -> bool:
@@ -15,7 +30,7 @@ def is_primary_forced() -> bool:
     Returns True if the current thread should route reads to the primary.
     Called by the database router.
     """
-    expires_at = getattr(_local, "force_primary_until", 0)
+    expires_at = get_force_primary_until()
     return time.time() < expires_at
 
 

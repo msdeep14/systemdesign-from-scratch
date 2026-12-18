@@ -12,9 +12,12 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 from botocore.config import Config
+
+from bses.db_router import build_logical_shard_map
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -151,7 +154,60 @@ for i, host in enumerate(replica_hosts):
         },
     }
 
-DATABASE_ROUTERS = ["bses.routers.PrimaryReplicaRouter"]
+
+def _parse_shard_endpoint(entry: str, default_port: str) -> tuple[str, str]:
+    endpoint_host, _, port = entry.strip().partition(":")
+    return endpoint_host, port or default_port
+
+
+shard_hosts_str = os.environ.get("DB_SHARD_HOSTS", "")
+shard_default_port = os.environ.get("SHARD_DB_PORT", "6432")
+shard_hosts = [h.strip() for h in shard_hosts_str.split(",") if h.strip()]
+
+for i, shard_entry in enumerate(shard_hosts):
+    shard_host, shard_port = _parse_shard_endpoint(shard_entry, shard_default_port)
+    shard_alias = f"shard_{i}"
+    DATABASES[shard_alias] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "bses"),
+        "USER": os.environ.get("POSTGRES_USER", "postgres"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "postgres"),
+        "HOST": shard_host,
+        "PORT": shard_port,
+        "CONN_MAX_AGE": 60,
+        "OPTIONS": {
+            "sslmode": "disable",
+        },
+        "TEST": {
+            "MIRROR": "default",
+        },
+    }
+
+shard_replica_hosts_str = os.environ.get("DB_SHARD_REPLICA_HOSTS", "")
+shard_replica_hosts = [h.strip() for h in shard_replica_hosts_str.split(",") if h.strip()]
+for i, replica_entry in enumerate(shard_replica_hosts):
+    replica_host, replica_port = _parse_shard_endpoint(replica_entry, shard_default_port)
+    DATABASES[f"shard_{i}_replica"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "bses"),
+        "USER": os.environ.get("POSTGRES_USER", "postgres"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "postgres"),
+        "HOST": replica_host,
+        "PORT": replica_port,
+        "CONN_MAX_AGE": 60,
+        "OPTIONS": {
+            "sslmode": "disable",
+        },
+        "TEST": {
+            "MIRROR": "default",
+        },
+    }
+
+LOGICAL_SHARD_MAP = build_logical_shard_map(len(shard_hosts))
+SHARDED_MODELS: set[str] = set()
+SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
+
+DATABASE_ROUTERS = ["bses.routers.ShardedRouter"]
 
 # Caching Configuration
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/1")
@@ -166,7 +222,16 @@ REDIS_MAX_CONNECTIONS_REPLICA = int(os.environ.get("REDIS_MAX_CONNECTIONS_REPLIC
 DJANGO_REDIS_IGNORE_EXCEPTIONS = True
 DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
-if REDIS_SENTINELS_ENV:
+RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == "test"
+
+if RUNNING_TESTS and not os.environ.get("USE_REDIS_IN_TESTS"):
+    REDIS_SENTINELS = []
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+elif REDIS_SENTINELS_ENV:
     REDIS_SENTINELS = [
         (s.split(":")[0], int(s.split(":")[1]) if ":" in s else 26379)
         for s in REDIS_SENTINELS_ENV.split(",")
@@ -215,6 +280,9 @@ else:
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         }
     }
+
+SESSION_ENGINE = os.environ.get("SESSION_ENGINE", "django.contrib.sessions.backends.cache")
+SESSION_CACHE_ALIAS = "default"
 
 CACHES["local"] = {
     "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

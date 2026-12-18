@@ -1323,7 +1323,7 @@ Removed artificial Docker CPU/RAM caps from `docker-compose-db.yml` so AWS tests
 - `docker compose -f photoz/docker-compose.yml config --quiet` and `docker compose -f photoz/docker-compose-db.yml config --quiet` passed.
 
 
-## Phase: Chapter 07 DB Write Scaling — Temporary AWS Load Generator Terraform (Date: 2026-12-14, Commit: 080da0aee6fcf3e984f184a9e96c0b8298734ace, Model: Antigravity)
+## Phase: Chapter 07 DB Write Scaling — Temporary AWS Load Generator Terraform (Date: 2026-12-14, Commit: 5b3b95c5ebd1461c2a431fbcc95449954f084bc6, Model: Antigravity)
 
 ### Context
 Added a conditional, temporary in-region EC2 load generator to Terraform so future Chapter 07 baseline and sharding benchmarks run inside `ap-south-1` without hitting laptop WAN concurrency caps.
@@ -1343,7 +1343,7 @@ Added a conditional, temporary in-region EC2 load generator to Terraform so futu
 - `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`).
 
 
-## Phase: Chapter 07 DB Write Scaling — EC2 Benchmark Analysis & Extension Guide (Date: 2026-12-15, Commit: 080da0aee6fcf3e984f184a9e96c0b8298734ace, Model: Antigravity)
+## Phase: Chapter 07 DB Write Scaling — EC2 Benchmark Analysis & Extension Guide (Date: 2026-12-15, Commit: 5b3b95c5ebd1461c2a431fbcc95449954f084bc6, Model: Antigravity)
 
 ### Context
 Completed AWS EC2 load-generator baseline runs (`USE_S3=True`, `6 × t3.large` App nodes, `1 × t3.small` DB) up through `5,229,468` seeded rows (`2,466 MB` total, `630 MB` GIN index) and documented observed bottlenecks, per-node inspection commands, and next extension paths.
@@ -1358,3 +1358,47 @@ Completed AWS EC2 load-generator baseline runs (`USE_S3=True`, `6 × t3.large` A
 
 ### Verification
 - Verified all metrics, SQL outputs, and compose/command names directly against observed 2026-12-12 and 2026-12-15 terminal runs and `iaac/aws/terraform/load_generator.tf`.
+
+
+## Phase: Chapter 07 Sharding Commit 1 — Core Sharding Foundation (Date: 2026-12-16, Commit: Pending, Model: Antigravity)
+
+### Context
+Locked open sharding decisions (Kafka photo-delete notification cleanup, Kafka reverse-edge sync, Django Admin on `default`) and implemented Commit 1: Redis sessions, 64-bit Snowflake ID generator, `db_router.py`, and `ShardedRouter`.
+
+### Decisions & Rationale
+- **64-bit Snowflake layout (`bses/id_generator.py`)**: `[41b ms][10b logical_shard][5b worker_slot][7b seq]` keeps every generated ID positive signed 64-bit and `>= LEGACY_ID_CUTOFF (1 << 42)`, cleanly separated from pre-sharding `BIGSERIAL` IDs (`1..5M`). Added a `shortcut:` comment on the 5-bit host/pid worker slot.
+- **Intelligent routing (`bses/db_router.py`, `bses/routers.py`, `bses/ryw_middleware.py`)**: Fixed two Django ORM edge cases discovered on inspection — `ConnectionRouter.allow_relation` rejects cross-DB relations if returning `None`, and `ForwardManyToOneDescriptor.__set__` passes the parent instance (`User`) to `db_for_write(Photo, instance=user)`. Added explicit per-model rules (`_MODEL_SHARD_RULES`) and parent-type checks, plus `run_in_shard_threads` propagating `force_primary_until` and closing worker connections. Gracefully falls back to `default` when `DB_SHARD_HOSTS` is unset.
+- **Redis sessions (`bses/settings.py`)**: Set `SESSION_ENGINE = "django.contrib.sessions.backends.cache"` (`SESSION_CACHE_ALIAS = "default"`), using `LocMemCache` automatically during `manage.py test` (unless `USE_REDIS_IN_TESTS` is set) so tests pass offline without a running Redis server.
+
+### Actions Taken
+- **Updated** `docs/superpowers/plans/2026-12-12-postgres-horizontal-sharding.md`: Locked the 3 architecture decisions before Commit 1.
+- **Created** `photoz/bses/id_generator.py`: Thread-safe 64-bit Snowflake ID generator and shard extractor.
+- **Created** `photoz/bses/db_router.py`: `64`-bucket CRC32 routing helpers, `shard_context`, offline HRW rebalance planner, and RYW-aware thread pool helper.
+- **Modified** `photoz/bses/ryw_middleware.py`: Exported `get_force_primary_until` and `set_force_primary_until`.
+- **Modified** `photoz/bses/routers.py`: Added `ShardedRouter` alongside `PrimaryReplicaRouter`.
+- **Modified** `photoz/bses/settings.py`: Parsed `DB_SHARD_HOSTS` / `DB_SHARD_REPLICA_HOSTS`, switched `DATABASE_ROUTERS` to `ShardedRouter`, and enabled Redis-backed `SESSION_ENGINE`.
+- **Created** `photoz/tests/test_sharding_foundation.py`: Added 11 unit tests covering ID packing/concurrency, routing/RYW/threads, `ShardedRouter` enforcement/migrations, and settings parsing.
+- **Updated** `photoz/.drift-baseline.json`: Refreshed baseline after adding intentional `bses` sharding modules.
+
+### Verification
+- `python manage.py check` and `python manage.py test tests` (`54` tests in `5.170s`) passed.
+- `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer --fail-on=high` passed.
+
+
+## Phase: Chapter 07 Sharding Commit 1 Update — 1,024 HRW Logical Buckets (Date: 2026-12-17, Commit: Pending, Model: Antigravity)
+
+### Context
+Raised `LOGICAL_SHARD_COUNT` from `64` to `1,024` (matching the full 10-bit Snowflake slot in `id_generator.py`) and aligned `build_logical_shard_map()` with `plan_rebalance_rendezvous()` from Day 0.
+
+### Decisions & Rationale
+- **Eliminate `64`-bucket HRW skew (`bses/db_router.py`)**: Raw HRW across `64` buckets produced `[18, 15, 24, 7]` (`3.4x` skew across 4 shards); raising to `1,024` reduces 4-shard distribution variance to `[270, 249, 271, 234]` (`~1.16x`).
+- **Align Day-0 map with HRW (`build_logical_shard_map`)**: Contiguous Day-0 mapping conflicted with HRW resizes (`52/64` buckets reshuffled when scaling `4 -> 5`). Generating `build_logical_shard_map()` via `plan_rebalance_rendezvous()` ensures `4 -> 5` moves only `212/1024` buckets (exclusively onto `shard_4`, ~1.5 ms startup cost).
+
+### Actions Taken
+- **Modified** `photoz/bses/db_router.py`: Set `LOGICAL_SHARD_COUNT = 1024` and delegated `build_logical_shard_map()` (`N >= 2`) to `plan_rebalance_rendezvous()`.
+- **Modified** `photoz/tests/test_sharding_foundation.py`: Updated assertions for `1,024` buckets and verified `build_logical_shard_map(4/5)` parity with `plan_rebalance_rendezvous`.
+- **Updated** `docs/superpowers/plans/2026-12-12-postgres-horizontal-sharding.md` and `chapter07/db-write-scaling/sharding-routing-architecture.png`: Synced bucket count (`1,024`), Day-0 HRW alignment, and Consistent Hashing vs. HRW comparison.
+
+### Verification
+- `python manage.py check` and `python manage.py test tests` (`54` tests in `5.642s`) passed.
+- `ruff check .`, `ruff format --check .`, `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ tests/` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer --fail-on=high` (`Score 0.00`) passed.
