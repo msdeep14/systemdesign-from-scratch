@@ -23,11 +23,11 @@ def _handle_photo_deleted(sender, user, **kwargs):
         return
 
     photo_id = kwargs.get("photo_id", 0)
-    publish_kafka_event(
-        "deletions",
-        {"user_id": user.id, "photo_id": photo_id},
-        key=str(user.id),
-    )
+    payload: dict = {"user_id": user.id, "photo_id": photo_id}
+    tagged_user_ids = kwargs.get("tagged_user_ids")
+    if tagged_user_ids:
+        payload["tagged_user_ids"] = list(tagged_user_ids)
+    publish_kafka_event("deletions", payload, key=str(user.id))
 
 
 @receiver(invitation_accepted)

@@ -1404,7 +1404,7 @@ Raised `LOGICAL_SHARD_COUNT` from `64` to `1,024` (matching the full 10-bit Snow
 - `ruff check .`, `ruff format --check .`, `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ tests/` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer --fail-on=high` (`Score 0.00`) passed.
 
 
-## Phase: Chapter 07 Sharding Commit 2 — Model Decoupling, Snowflake PKs & Legacy Fixes (Date: 2026-12-19, Commit: Pending, Model: Antigravity)
+## Phase: Chapter 07 Sharding Commit 2 — Model Decoupling, Snowflake PKs & Legacy Fixes (Date: 2026-12-19, Commit: 0df374e2c6b4dacff759134cbb940d5550e46a65, Model: Gemini Hydrogen)
 
 ### Context
 Decoupled cross-database foreign keys and `BigAutoField` sequences across `photos`, `stories`, `notifications`, and `communities` ahead of multi-shard query routing in Commit 3+, while keeping all single-DB paths fully operational.
@@ -1425,3 +1425,27 @@ Decoupled cross-database foreign keys and `BigAutoField` sequences across `photo
 ### Verification
 - `python manage.py check` (`0` issues), `python manage.py makemigrations --check --dry-run` (`No changes detected`), and `python manage.py test tests` (`60` tests in `7.049s`, `OK`) passed.
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`150` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.06`, Grade A) passed.
+
+
+## Phase: Chapter 07 Sharding Commit 3 — Shard `photos` & Async Cross-Shard Deletes (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium Medium)
+
+### Context
+Wired `photos` (`Photo`, `Comment`, `Like`, `PhotoTag`) for horizontal shard routing, batch metadata hydration (no cross-DB `JOIN`s), per-shard Kafka batch writes, deletion tombstones, bounded multi-shard hashtag search, and throttled historical migration.
+
+### Decisions & Rationale
+- **Flag-gated shard routing (`bses/settings.py`, `photos/services.py`)**: Enabled `photos.photo`, `photos.comment`, `photos.like`, and `photos.phototag` in `SHARDED_MODELS`, while routing helpers check `has_shards_configured()` and `SHARDING_READ_SOURCE` / `SHARDING_WRITE_PRIMARY` so single-DB mode keeps working cleanly.
+- **Batch hydration instead of cross-DB `select_related`**: Added `get_users_with_profiles_by_ids` (`users/services.py`) and `get_communities_by_ids` (`communities/services.py`), plus `hydrate_photos_metadata`, `hydrate_comments_metadata`, and `hydrate_photo_tags_users` (`photos/services.py`) using Django's field cache (`set_cached_value`) to avoid N+1 and cross-DB joins.
+- **Delete tombstones & `tagged_user_ids` (`photos/views.py`, `newsfeed/signals.py`)**: `delete_photo` now captures `tagged_user_ids` before deletion, sets a Redis `photo:deleted:{id}` tombstone (`EX 3600`), deletes `photo:{id}:data`, and includes `tagged_user_ids` in the Kafka `"deletions"` event. Also switched `toggle_like` and `add_comment` to `photo.user_id != request.user.id` to avoid cross-DB `User.DoesNotExist` crashes.
+- **Per-shard Kafka batching & bounded search**: `bulk_record_likes` groups pairs by shard alias and runs `transaction.atomic(using=alias)` per shard. `search_photos_by_hashtag` runs bounded parallel fan-out (`HASHTAG_FANOUT_WINDOW_CAP = 200`) with a `shortcut:` note for future Elasticsearch offload.
+
+### Actions Taken
+- **Modified** `photoz/bses/settings.py`: Enabled `photos` models in `SHARDED_MODELS`.
+- **Modified** `photoz/users/services.py`, `photoz/communities/services.py`, `photoz/.importlinter`: Added batch lookup helpers and allowed `photos.services -> communities.services`.
+- **Modified** `photoz/photos/services.py`, `photoz/photos/views.py`, `photoz/photos/signals.py`, `photoz/newsfeed/signals.py`: Added shard routing, legacy Redis lookup (`legacy_photo_shard:{id}`), tombstones, hydration helpers, per-shard `bulk_record_likes`, and bounded hashtag search.
+- **Created** `photoz/photos/management/commands/migrate_photos_to_shards.py`: Throttled migration command (`--batch-size`, `--sleep-ms`, `--dry-run`) copying `Photo`, `Like`, `Comment`, and `PhotoTag` with legacy Redis caching.
+- **Created** `photoz/tests/test_photos_sharding.py`: Added 6 unit/integration tests for hydration, legacy routing/tombstones, deletion signal payload, per-shard `bulk_record_likes`, hashtag pagination, and migration command dry-run.
+
+### Verification
+- `python manage.py check` (`0` issues) and `python manage.py makemigrations --check --dry-run` (`No changes detected`).
+- Full test suite `python manage.py test tests` (`66` tests in `9.286s`, `OK`) passed; re-ran `python manage.py test tests.test_photos_sharding` (`6` tests in `2.028s`, `OK`) after splitting `_build_hashtag_query` for `pylint`.
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`152` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.11`, Grade A) passed.

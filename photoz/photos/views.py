@@ -6,11 +6,12 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import F, Q
+from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from bses.db_router import generate_entity_id_for_key
 from bses.kafka import publish_kafka_event
 from communities.services import (
     get_accepted_community_ids,
@@ -22,8 +23,15 @@ from photos.forms import PhotoUploadForm
 from photos.models import Comment, Like, Photo, PhotoTag
 from photos.services import (
     get_photo_likes_count,
+    get_photo_shard_alias,
     get_user_liked_photo_ids,
+    get_user_photo_shard_alias,
+    hydrate_comments_metadata,
+    hydrate_photo_tags_users,
+    hydrate_photos_metadata,
     is_photo_liked_by_user,
+    mark_photo_deleted_tombstone,
+    search_photos_by_hashtag,
     toggle_photo_like_redis,
 )
 from photos.signals import photo_commented, photo_deleted, photo_liked, user_tagged
@@ -48,9 +56,11 @@ def upload_photo(request):
         if form.is_valid():
             photo = form.save(commit=False)
             photo.user = request.user
+            photo.id = generate_entity_id_for_key(request.user.id)
             if community:
                 photo.community = community
-            photo.save()
+            db_alias = get_user_photo_shard_alias(request.user.id, for_write=True)
+            photo.save(using=db_alias, force_insert=True)
 
             publish_kafka_event(
                 "uploads",
@@ -59,7 +69,7 @@ def upload_photo(request):
             )
 
             # Extract tags from caption and emit signals
-            _process_photo_tags(photo, request.user)
+            _process_photo_tags(photo, request.user, db_alias)
 
             client_compressed = request.POST.get("client_compressed", "false")
             logger.info(
@@ -80,14 +90,16 @@ def upload_photo(request):
     return render(request, "photos/upload.html", {"form": form, "community": community})
 
 
-def _process_photo_tags(photo, tagger):
+def _process_photo_tags(photo, tagger, db_alias: str):
     if not photo.caption:
         return
     usernames = set(re.findall(r"@([\w\.]+)", photo.caption))
     for username in usernames:
         profile = get_user_profile_by_username(username)
-        if profile and profile.user != tagger:
-            tag, created = PhotoTag.objects.get_or_create(photo=photo, user=profile.user)
+        if profile and profile.user_id != tagger.id:
+            tag, created = PhotoTag.objects.using(db_alias).get_or_create(
+                photo=photo, user=profile.user
+            )
             if created:
                 user_tagged.send(
                     sender=Photo,
@@ -99,10 +111,14 @@ def _process_photo_tags(photo, tagger):
 
 @login_required
 def photo_detail(request, id):
-    photo = get_object_or_404(Photo.objects.select_related("user__profile", "community"), id=id)
+    db_alias = get_photo_shard_alias(id, for_write=False)
+    photo = get_object_or_404(Photo.objects.using(db_alias), id=id)
+    hydrate_photos_metadata([photo])
     has_liked = is_photo_liked_by_user(photo.id, request.user.id)
-    comments = photo.comments.select_related("user__profile").order_by("created_at")
-    tagged_users = [tag.user for tag in photo.tags.select_related("user__profile")]
+    comments = hydrate_comments_metadata(
+        list(photo.comments.using(db_alias).order_by("created_at"))
+    )
+    tagged_users = hydrate_photo_tags_users(list(photo.tags.using(db_alias)))
 
     return render(
         request,
@@ -121,7 +137,8 @@ def photo_detail(request, id):
 @login_required
 @require_POST
 def delete_photo(request, id):
-    photo = get_object_or_404(Photo, id=id)
+    db_alias = get_photo_shard_alias(id, for_write=True)
+    photo = get_object_or_404(Photo.objects.using(db_alias), id=id)
     if photo.user_id != request.user.id:
         logger.warning(
             "Unauthorized photo deletion attempt by %s on photo %s", request.user.username, id
@@ -130,13 +147,22 @@ def delete_photo(request, id):
 
     photo_id = photo.id
     image_path = photo.image.name
+    tagged_user_ids = list(
+        PhotoTag.objects.using(db_alias).filter(photo_id=photo_id).values_list("user_id", flat=True)
+    )
 
-    # Delete from DB first, then invalidate cache.
-    photo.delete()
+    # Delete from DB first, then invalidate cache and set tombstone.
+    photo.delete(using=db_alias)
     invalidate_cache(image_path)
+    mark_photo_deleted_tombstone(photo_id)
 
     # Emit deletion signal
-    photo_deleted.send(sender=Photo, user=request.user, photo_id=photo_id)
+    photo_deleted.send(
+        sender=Photo,
+        user=request.user,
+        photo_id=photo_id,
+        tagged_user_ids=tagged_user_ids,
+    )
 
     logger.info("Photo %s deleted by %s", id, request.user.username)
     messages.success(request, "Photo deleted.")
@@ -146,7 +172,8 @@ def delete_photo(request, id):
 @login_required
 @require_POST
 def toggle_like(request, id):
-    photo = get_object_or_404(Photo, id=id)
+    db_alias = get_photo_shard_alias(id, for_write=True)
+    photo = get_object_or_404(Photo.objects.using(db_alias), id=id)
     has_liked, likes_count = toggle_photo_like_redis(photo.id, request.user.id, photo.likes_count)
 
     if has_liked:
@@ -156,11 +183,11 @@ def toggle_like(request, id):
             key=str(photo.id),
         )
         logger.info("User %s liked photo %s", request.user.username, id)
-        if photo.user != request.user:
+        if photo.user_id != request.user.id:
             photo_liked.send(sender=Like, photo=photo, liker=request.user)
     else:
-        Like.objects.filter(user=request.user, photo=photo).delete()
-        Photo.objects.filter(id=photo.id, likes_count__gt=0).update(
+        Like.objects.using(db_alias).filter(user_id=request.user.id, photo=photo).delete()
+        Photo.objects.using(db_alias).filter(id=photo.id, likes_count__gt=0).update(
             likes_count=F("likes_count") - 1
         )
         logger.info("User %s unliked photo %s", request.user.username, id)
@@ -171,7 +198,8 @@ def toggle_like(request, id):
 @login_required
 @require_POST
 def add_comment(request, id):
-    photo = get_object_or_404(Photo, id=id)
+    db_alias = get_photo_shard_alias(id, for_write=True)
+    photo = get_object_or_404(Photo.objects.using(db_alias), id=id)
     try:
         data = json.loads(request.body)
         text = data.get("text", "").strip()
@@ -182,12 +210,12 @@ def add_comment(request, id):
         logger.warning("Empty comment attempt by %s on photo %s", request.user.username, id)
         return JsonResponse({"error": "Comment cannot be empty"}, status=400)
 
-    comment = Comment.objects.create(user=request.user, photo=photo, text=text)
-    Photo.objects.filter(id=photo.id).update(comments_count=F("comments_count") + 1)
+    comment = Comment.objects.using(db_alias).create(user=request.user, photo=photo, text=text)
+    Photo.objects.using(db_alias).filter(id=photo.id).update(comments_count=F("comments_count") + 1)
     logger.info("Comment added by %s on photo %s", request.user.username, id)
 
     # Emit signal for decoupling components
-    if photo.user != request.user:
+    if photo.user_id != request.user.id:
         photo_commented.send(sender=Comment, photo=photo, commenter=request.user)
 
     return JsonResponse(
@@ -225,32 +253,25 @@ def _search_users(request, query):
 
 
 def _search_photos_by_hashtag(request, query):
-    # Support multiple hashtags like "#sunset #nature"
-    parts = query.split()
-    q_objects = Q()
-    for part in parts:
-        q_objects &= Q(caption__icontains=part)
+    page_size = getattr(settings, "BSES_PAGE_SIZE", 20)
+    try:
+        page_number = max(1, int(request.GET.get("page", 1)))
+    except (TypeError, ValueError):
+        page_number = 1
 
-    # Enforce privacy: users should only see public photos (no community)
-    # OR photos from communities they are a member of, OR their own photos.
-    visibility_q = Q(community__isnull=True)
-    if request.user.is_authenticated:
-        my_communities = get_accepted_community_ids(request.user)
-        if my_communities:
-            visibility_q |= Q(community__in=my_communities)
-        visibility_q |= Q(user=request.user)
-
-    photos = (
-        Photo.objects.filter(q_objects & visibility_q)
-        .select_related("user__profile", "community")
-        .order_by("-created_at")
+    my_communities = (
+        get_accepted_community_ids(request.user) if request.user.is_authenticated else []
+    )
+    user_id = request.user.id if request.user.is_authenticated else None
+    page_photos, total_count = search_photos_by_hashtag(
+        query, user_id, my_communities, page_number, page_size
     )
 
-    paginator = Paginator(photos, getattr(settings, "BSES_PAGE_SIZE", 20))
-    page_number = request.GET.get("page")
+    paginator = Paginator(range(total_count), page_size)
     page_obj = paginator.get_page(page_number)
+    page_obj.object_list = page_photos
 
-    photo_ids = [p.id for p in page_obj.object_list]
+    photo_ids = [p.id for p in page_photos]
     liked_photo_ids = get_user_liked_photo_ids(request.user.id, photo_ids)
 
     return render(

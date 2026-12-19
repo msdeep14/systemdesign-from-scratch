@@ -1,6 +1,8 @@
 import logging
 from collections import defaultdict
+from collections.abc import Iterable
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import F, Q
 from redis import exceptions as redis_exceptions
@@ -122,3 +124,11 @@ def get_user_follower_count(user_id: int) -> int:
 def get_follower_ids_by_user_id(user_id: int) -> list[int]:
     """Returns a list of follower IDs for the given user ID."""
     return list(Follow.objects.filter(following_id=user_id).values_list("follower_id", flat=True))
+
+
+def get_users_with_profiles_by_ids(user_ids: Iterable[int]) -> dict[int, User]:
+    """Return {user_id: User} with UserProfile preloaded in one query."""
+    ids = {uid for uid in user_ids if uid is not None}
+    if not ids:
+        return {}
+    return {u.id: u for u in User.objects.select_related("profile").filter(id__in=ids)}

@@ -204,7 +204,12 @@ for i, replica_entry in enumerate(shard_replica_hosts):
     }
 
 LOGICAL_SHARD_MAP = build_logical_shard_map(len(shard_hosts))
-SHARDED_MODELS: set[str] = set()
+SHARDED_MODELS: set[str] = {
+    "photos.photo",
+    "photos.comment",
+    "photos.like",
+    "photos.phototag",
+}
 SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
 
 DATABASE_ROUTERS = ["bses.routers.ShardedRouter"]
