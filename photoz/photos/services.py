@@ -49,6 +49,26 @@ def get_photos_by_ids(photo_ids):
     return [photos_dict[pid] for pid in photo_ids if pid in photos_dict]
 
 
+def get_user_public_photos(user_id: int):
+    """Return public photos owned by user_id ordered newest first."""
+    return Photo.objects.filter(user_id=user_id, community__isnull=True).order_by("-created_at")
+
+
+def get_community_photos(community_id: int):
+    """Return photos belonging to community_id ordered newest first."""
+    return Photo.objects.filter(community_id=community_id).order_by("-created_at")
+
+
+def get_user_liked_photo_ids(user_id: int, photo_ids: list[int] | None = None) -> set[int]:
+    """Return photo IDs liked by user_id, scoped to photo_ids when provided."""
+    qs = Like.objects.filter(user_id=user_id)
+    if photo_ids is not None:
+        if not photo_ids:
+            return set()
+        qs = qs.filter(photo_id__in=photo_ids)
+    return set(qs.values_list("photo_id", flat=True))
+
+
 def get_celebrity_photo_ids(celebrity_user_ids: list[int], limit: int = 20) -> list[int]:
     """
     Returns the most recent photo IDs from celebrity accounts.

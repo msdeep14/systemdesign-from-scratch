@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from bses.kafka import publish_kafka_event
+from photos.services import get_user_public_photos
 from users.forms import UserProfileEditForm, UserRegistrationForm
 from users.models import Follow, UserProfile
 from users.services import (
@@ -95,11 +96,7 @@ def profile_view(request, username):
     )
     user_obj = profile.user
 
-    photos = (
-        user_obj.photos.filter(community__isnull=True).order_by("-created_at")
-        if hasattr(user_obj, "photos")
-        else []
-    )
+    photos = get_user_public_photos(user_obj.id)
 
     followers_count = get_follower_count(user_obj.id, profile.follower_count)
     following_count = user_obj.following.count()

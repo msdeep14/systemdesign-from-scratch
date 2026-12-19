@@ -22,6 +22,7 @@ from photos.forms import PhotoUploadForm
 from photos.models import Comment, Like, Photo, PhotoTag
 from photos.services import (
     get_photo_likes_count,
+    get_user_liked_photo_ids,
     is_photo_liked_by_user,
     toggle_photo_like_redis,
 )
@@ -121,12 +122,13 @@ def photo_detail(request, id):
 @require_POST
 def delete_photo(request, id):
     photo = get_object_or_404(Photo, id=id)
-    if photo.user != request.user:
+    if photo.user_id != request.user.id:
         logger.warning(
             "Unauthorized photo deletion attempt by %s on photo %s", request.user.username, id
         )
         return JsonResponse({"error": "Unauthorized"}, status=403)
 
+    photo_id = photo.id
     image_path = photo.image.name
 
     # Delete from DB first, then invalidate cache.
@@ -134,7 +136,7 @@ def delete_photo(request, id):
     invalidate_cache(image_path)
 
     # Emit deletion signal
-    photo_deleted.send(sender=Photo, user=request.user)
+    photo_deleted.send(sender=Photo, user=request.user, photo_id=photo_id)
 
     logger.info("Photo %s deleted by %s", id, request.user.username)
     messages.success(request, "Photo deleted.")
@@ -249,10 +251,7 @@ def _search_photos_by_hashtag(request, query):
     page_obj = paginator.get_page(page_number)
 
     photo_ids = [p.id for p in page_obj.object_list]
-
-    liked_photo_ids = set(
-        request.user.like_set.filter(photo_id__in=photo_ids).values_list("photo_id", flat=True)
-    )
+    liked_photo_ids = get_user_liked_photo_ids(request.user.id, photo_ids)
 
     return render(
         request,

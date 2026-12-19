@@ -2,6 +2,7 @@ import concurrent.futures
 import contextlib
 import hashlib
 import random
+import secrets
 import threading
 import zlib
 from collections import defaultdict
@@ -102,6 +103,28 @@ def get_shard_alias_for_entity(entity_id: int, for_write: bool = True) -> str:
 def generate_entity_id_for_key(key: str | int) -> int:
     """Generate a 64-bit Snowflake ID carrying the key's logical shard."""
     return generate_id(get_logical_shard_for_key(key))
+
+
+def generate_random_entity_id() -> int:
+    """Generate a Snowflake ID in a random logical bucket (0..1023) for key-less entities."""
+    return generate_id(secrets.randbelow(LOGICAL_SHARD_COUNT))
+
+
+def assign_snowflake_pk(
+    instance,
+    routing_key: str | int | None = None,
+    force_insert: bool = False,
+) -> bool:
+    """Populate Snowflake PK on unsaved instances and avoid a wasted pre-insert UPDATE."""
+    if instance.pk is None:
+        instance.pk = (
+            generate_entity_id_for_key(routing_key)
+            if routing_key is not None
+            else generate_random_entity_id()
+        )
+        if instance._state.adding:
+            return True
+    return force_insert
 
 
 def group_keys_by_shard(

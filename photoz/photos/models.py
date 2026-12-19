@@ -2,13 +2,22 @@ from django.contrib.auth.models import User
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 
+from bses.db_router import assign_snowflake_pk
 from photos.utils import photo_upload_path
 
 
 class Photo(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="photos")
+    id = models.BigIntegerField(primary_key=True, editable=False)
+    user = models.ForeignKey(
+        User, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+"
+    )
     community = models.ForeignKey(
-        "communities.Community", on_delete=models.SET_NULL, null=True, blank=True
+        "communities.Community",
+        on_delete=models.DO_NOTHING,
+        db_constraint=False,
+        null=True,
+        blank=True,
+        related_name="+",
     )
     image = models.ImageField(upload_to=photo_upload_path)
     caption = models.TextField(blank=True)
@@ -23,12 +32,18 @@ class Photo(models.Model):
             GinIndex(name="idx_photo_caption_trgm", fields=["caption"], opclasses=["gin_trgm_ops"]),
         ]
 
+    def save(self, *args, force_insert=False, **kwargs):
+        force_insert = assign_snowflake_pk(self, self.user_id, force_insert)
+        super().save(*args, force_insert=force_insert, **kwargs)
+
     def __str__(self):
-        return f"Photo {self.id} by {self.user.username}"
+        return f"Photo {self.id} by user {self.user_id}"
 
 
 class Like(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    user = models.ForeignKey(
+        User, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+"
+    )
     photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="likes")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -37,7 +52,9 @@ class Like(models.Model):
 
 
 class Comment(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    user = models.ForeignKey(
+        User, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+"
+    )
     photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="comments")
     text = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -50,11 +67,13 @@ class Comment(models.Model):
 
 class PhotoTag(models.Model):
     photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="tags")
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="tagged_in")
+    user = models.ForeignKey(
+        User, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["photo", "user"], name="unique_photo_tag")]
 
     def __str__(self):
-        return f"{self.user.username} tagged in {self.photo.id}"
+        return f"user {self.user_id} tagged in {self.photo_id}"

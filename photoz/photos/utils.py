@@ -11,7 +11,7 @@ from PIL import Image
 def photo_upload_path(instance, filename):
     ext = filename.split(".")[-1]
     filename = f"photo_{uuid.uuid4().hex}_{int(time.time())}.{ext}"
-    return os.path.join("photos", str(instance.user.id), filename)
+    return os.path.join("photos", str(instance.user_id), filename)
 
 
 def compress_photo(image_file, quality=70):

@@ -8,7 +8,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import cache_control
 
 from newsfeed.services import get_cached_feed, get_feed_stories_grouped
-from photos.services import get_photos_by_ids
+from photos.services import get_photos_by_ids, get_user_liked_photo_ids
 
 logger = logging.getLogger("bses")
 
@@ -31,8 +31,9 @@ def newsfeed(request):
     # Delegate object fetching to the photos service layer
     page_obj.object_list = get_photos_by_ids(page_obj.object_list)
 
+    page_photo_ids = [p.id for p in page_obj.object_list]
     liked_photo_ids = (
-        set(request.user.like_set.values_list("photo_id", flat=True))
+        get_user_liked_photo_ids(request.user.id, page_photo_ids)
         if request.user.is_authenticated
         else set()
     )

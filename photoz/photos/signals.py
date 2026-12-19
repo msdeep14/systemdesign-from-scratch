@@ -5,7 +5,7 @@ from django.dispatch import Signal
 photo_uploaded = Signal()
 
 # Sent when a photo is deleted
-# args: sender (Photo), user (User instance)
+# args: sender (Photo), user (User instance), photo_id (int)
 photo_deleted = Signal()
 
 # Sent when a photo is liked

@@ -1360,7 +1360,7 @@ Completed AWS EC2 load-generator baseline runs (`USE_S3=True`, `6 × t3.large` A
 - Verified all metrics, SQL outputs, and compose/command names directly against observed 2026-12-12 and 2026-12-15 terminal runs and `iaac/aws/terraform/load_generator.tf`.
 
 
-## Phase: Chapter 07 Sharding Commit 1 — Core Sharding Foundation (Date: 2026-12-16, Commit: Pending, Model: Antigravity)
+## Phase: Chapter 07 Sharding Commit 1 — Core Sharding Foundation (Date: 2026-12-16, Commit: 3810c76b06e99af07d6438f3ad315d7706de3d54, Model: Antigravity)
 
 ### Context
 Locked open sharding decisions (Kafka photo-delete notification cleanup, Kafka reverse-edge sync, Django Admin on `default`) and implemented Commit 1: Redis sessions, 64-bit Snowflake ID generator, `db_router.py`, and `ShardedRouter`.
@@ -1385,7 +1385,7 @@ Locked open sharding decisions (Kafka photo-delete notification cleanup, Kafka r
 - `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer --fail-on=high` passed.
 
 
-## Phase: Chapter 07 Sharding Commit 1 Update — 1,024 HRW Logical Buckets (Date: 2026-12-17, Commit: Pending, Model: Antigravity)
+## Phase: Chapter 07 Sharding Commit 1 Update — 1,024 HRW Logical Buckets (Date: 2026-12-17, Commit: 3810c76b06e99af07d6438f3ad315d7706de3d54, Model: Antigravity)
 
 ### Context
 Raised `LOGICAL_SHARD_COUNT` from `64` to `1,024` (matching the full 10-bit Snowflake slot in `id_generator.py`) and aligned `build_logical_shard_map()` with `plan_rebalance_rendezvous()` from Day 0.
@@ -1402,3 +1402,26 @@ Raised `LOGICAL_SHARD_COUNT` from `64` to `1,024` (matching the full 10-bit Snow
 ### Verification
 - `python manage.py check` and `python manage.py test tests` (`54` tests in `5.642s`) passed.
 - `ruff check .`, `ruff format --check .`, `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ tests/` (`10.00/10`), `lint-imports` (`1 kept, 0 broken`), and `drift-analyzer --fail-on=high` (`Score 0.00`) passed.
+
+
+## Phase: Chapter 07 Sharding Commit 2 — Model Decoupling, Snowflake PKs & Legacy Fixes (Date: 2026-12-19, Commit: Pending, Model: Antigravity)
+
+### Context
+Decoupled cross-database foreign keys and `BigAutoField` sequences across `photos`, `stories`, `notifications`, and `communities` ahead of multi-shard query routing in Commit 3+, while keeping all single-DB paths fully operational.
+
+### Decisions & Rationale
+- **Explicit Snowflake PKs with zero extra UPDATE (`bses/db_router.py`, models, seeder)**: Added `generate_random_entity_id()` and `assign_snowflake_pk()` so `Photo`, `Story`, and `Community` populate 64-bit Snowflake PKs automatically in `.save()` (`force_insert=True` when adding) without doubling SQL writes, and updated `seed_write_scale_photos` to assign Snowflake IDs during `bulk_create()`. `Community.save()` draws from a uniform random bucket (`0..1023`) since communities shard by `community_id` rather than `creator_id`.
+- **Cross-DB FK & reverse-accessor cleanup**: Set `db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"` on cross-shard FKs while preserving local same-shard `CASCADE` on `Like.photo`, `Comment.photo`, `PhotoTag.photo`, and `CommunityMembership.community`. Replaced reverse FK accessors (`like_set`, `photo_set`, `user.photos`, `user.notifications`) in `users/views.py`, `communities/views.py`, `photos/views.py`, `newsfeed/views.py`, and `notifications/context_processors.py` via explicit service helpers (`photos.services`, `notifications.services`) so Django's `Collector` never cascades across shards and views stay green.
+- **Lazy lookups & signal fix**: Switched `photo_upload_path` (`instance.user_id`) and `__str__` methods to ID fields (`0` lazy FK queries), captured `photo_id` before `photo.delete()`, and passed `photo_id=photo_id` to `photo_deleted.send(...)`.
+- **Runtime migration flags (`bses/settings.py`)**: Added `SHARDING_WRITE_PRIMARY`, `SHARDING_DUAL_WRITE`, `SHARDING_READ_SOURCE`, and clamped `SHARDING_SHADOW_READ_PCT`.
+
+### Actions Taken
+- **Modified** `photoz/bses/db_router.py` & `photoz/bses/settings.py`: Added Snowflake PK assignment helpers and migration flags.
+- **Modified** `photoz/photos/models.py`, `photoz/stories/models.py`, `photoz/notifications/models.py`, `photoz/communities/models.py`: Applied Snowflake PKs, cross-DB FK decoupling, and lazy-safe `__str__`.
+- **Modified** `photoz/photos/utils.py`, `photoz/photos/signals.py`, `photoz/photos/services.py`, `photoz/photos/views.py`, `photoz/users/views.py`, `photoz/communities/views.py`, `photoz/newsfeed/views.py`, `photoz/notifications/services.py`, `photoz/notifications/context_processors.py`, `photoz/photos/management/commands/seed_write_scale_photos.py`, `photoz/.importlinter`.
+- **Generated migrations**: `photos/migrations/0009_*`, `stories/migrations/0003_*`, `notifications/migrations/0004_*`, `communities/migrations/0002_*`.
+- **Created** `photoz/tests/test_sharding_decoupling.py`: Added 6 unit/integration tests covering single-`INSERT` Snowflake PKs, seeder IDs, cross-DB `DO_NOTHING` isolation, 0-query `__str__`/`photo_upload_path`, `delete_photo` signal `photo_id`, decoupled views, and env flags.
+
+### Verification
+- `python manage.py check` (`0` issues), `python manage.py makemigrations --check --dry-run` (`No changes detected`), and `python manage.py test tests` (`60` tests in `7.049s`, `OK`) passed.
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`150` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.06`, Grade A) passed.

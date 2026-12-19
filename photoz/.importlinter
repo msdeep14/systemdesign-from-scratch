@@ -38,3 +38,5 @@ ignore_imports =
     photos.views -> communities.services
     newsfeed.services -> stories.services
     stories.forms -> photos.utils
+    users.views -> photos.services
+    communities.views -> photos.services

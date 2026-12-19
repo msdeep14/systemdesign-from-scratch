@@ -209,6 +209,11 @@ SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "a
 
 DATABASE_ROUTERS = ["bses.routers.ShardedRouter"]
 
+SHARDING_WRITE_PRIMARY = os.environ.get("SHARDING_WRITE_PRIMARY", "default")
+SHARDING_DUAL_WRITE = os.environ.get("SHARDING_DUAL_WRITE", "False") == "True"
+SHARDING_READ_SOURCE = os.environ.get("SHARDING_READ_SOURCE", "default")
+SHARDING_SHADOW_READ_PCT = max(0, min(100, int(os.environ.get("SHARDING_SHADOW_READ_PCT", "0"))))
+
 # Caching Configuration
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/1")
 REDIS_SENTINELS_ENV = os.environ.get("REDIS_SENTINELS", "")

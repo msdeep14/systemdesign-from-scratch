@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from communities.forms import CommunityForm
 from communities.models import Community, CommunityMembership
 from communities.signals import invitation_accepted, member_invited
+from photos.services import get_community_photos
 from users.services import get_user_profile_by_username
 
 logger = logging.getLogger("bses")
@@ -68,7 +69,7 @@ def community_detail(request, id):
         return redirect("list_communities")
 
     members = community.memberships.filter(status="accepted").select_related("user__profile")
-    photos = community.photo_set.all().order_by("-created_at")
+    photos = get_community_photos(community.id)
 
     return render(
         request,

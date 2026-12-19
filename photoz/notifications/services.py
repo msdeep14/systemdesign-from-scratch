@@ -104,3 +104,8 @@ def bulk_create_notifications(events: list[dict[str, Any]]) -> int:
         if process_notification_event(event):
             success_count += 1
     return success_count
+
+
+def get_unread_notification_count(user_id: int) -> int:
+    """Return count of unread notifications for user_id without reverse FK access."""
+    return Notification.objects.filter(recipient_id=user_id, is_read=False).count()

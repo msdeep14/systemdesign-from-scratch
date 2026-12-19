@@ -4,6 +4,7 @@ import time
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 
+from bses.db_router import generate_entity_id_for_key
 from photos.models import Photo
 
 CAPTION_WORDS = [
@@ -66,14 +67,17 @@ class Command(BaseCommand):
         created = 0
         while created < needed:
             chunk = min(batch_size, needed - created)
-            rows = [
-                Photo(
-                    user=users[(existing + created + i) % len(users)],
-                    image=f"photos/seed/seed_{existing + created + i}.jpg",
-                    caption=build_seed_caption(existing + created + i, rng),
+            rows = []
+            for i in range(chunk):
+                row_user = users[(existing + created + i) % len(users)]
+                rows.append(
+                    Photo(
+                        id=generate_entity_id_for_key(row_user.id),
+                        user=row_user,
+                        image=f"photos/seed/seed_{existing + created + i}.jpg",
+                        caption=build_seed_caption(existing + created + i, rng),
+                    )
                 )
-                for i in range(chunk)
-            ]
             Photo.objects.using("default").bulk_create(rows)
             created += chunk
             if created % 50_000 == 0 or created == needed:
