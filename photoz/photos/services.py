@@ -11,7 +11,8 @@ from redis import exceptions as redis_exceptions
 
 from bses.cache import cache_service
 from bses.db_router import (
-    get_configured_shard_aliases,
+    get_active_shard_aliases,
+    get_default_db_alias,
     get_logical_shard_for_key,
     get_shard_alias,
     get_shard_alias_for_entity,
@@ -20,7 +21,6 @@ from bses.db_router import (
     run_in_shard_threads,
 )
 from bses.id_generator import is_legacy_id
-from bses.ryw_middleware import is_primary_forced
 from communities.services import get_communities_by_ids
 from photos.models import Comment, Like, Photo, PhotoTag
 from users.services import get_follower_count, get_users_with_profiles_by_ids
@@ -42,12 +42,7 @@ def _get_redis_client(for_write: bool = False):
 
 
 def _default_alias(for_write: bool) -> str:
-    if for_write or is_primary_forced():
-        return "default"
-    replicas = [alias for alias in settings.DATABASES if alias.startswith("replica_")]
-    if replicas:
-        return replicas[0]
-    return "replica" if "replica" in settings.DATABASES else "default"
+    return get_default_db_alias(for_write=for_write)
 
 
 def use_shard_reads() -> bool:
@@ -69,14 +64,7 @@ def _get_active_aliases(for_write: bool) -> list[str]:
     enabled = use_shard_writes() if for_write else use_shard_reads()
     if not enabled:
         return [_default_alias(for_write=for_write)]
-    aliases: list[str] = []
-    for primary in get_configured_shard_aliases():
-        if for_write or is_primary_forced():
-            aliases.append(primary)
-        else:
-            replica = f"{primary}_replica"
-            aliases.append(replica if replica in settings.DATABASES else primary)
-    return aliases
+    return get_active_shard_aliases(for_write=for_write)
 
 
 def set_legacy_photo_shard(photo_id: int, logical_shard: int) -> None:

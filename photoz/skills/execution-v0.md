@@ -1451,7 +1451,7 @@ Wired `photos` (`Photo`, `Comment`, `Like`, `PhotoTag`) for horizontal shard rou
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`152` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.11`, Grade A) passed.
 
 
-## Phase: Chapter 07 Sharding Commit 4 — Shard `stories` & Daily Range Partitioning (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium)
+## Phase: Chapter 07 Sharding Commit 4 — Shard `stories` & Daily Range Partitioning (Date: 2026-12-19, Commit: 7b3b7f3e676b7e42694434e8004ee4bcd50b1877, Model: Gemini Helium)
 
 ### Context
 Wired `stories` (`Story`) for horizontal shard routing by `user_id` (with Snowflake `Story.id` for `O(1)` `view_story`), batch `UserProfile` hydration, and PostgreSQL native daily `RANGE (created_at)` partitioning inside each shard for instant >24h TTL drops without `VACUUM` bloat.
@@ -1472,3 +1472,24 @@ Wired `stories` (`Story`) for horizontal shard routing by `user_id` (with Snowfl
 - `python manage.py check` (`0` issues) and `python manage.py makemigrations --check --dry-run` (`No changes detected`).
 - Full suite `python manage.py test tests` (`69` tests in `10.784s`, `OK`); re-ran `python manage.py test tests.test_stories_sharding` (`3` tests in `1.075s`, `OK`) after privatizing helpers.
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`155` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.12`, Grade A, original baseline untouched) passed.
+
+
+## Phase: Chapter 07 Sharding Commit 5 — Shard `notifications` & Async Cross-Shard Delete Cleanup (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium)
+
+### Context
+Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` joins in Kafka notification ingestion, wired targeted photo-delete cleanup into the `"deletions"` Kafka consumer (zero scatter-gather), and added tombstone-aware batch hydration/filtering in `notification_list`.
+
+### Decisions & Rationale
+- **Shard routing & per-shard ingestion (`bses/settings.py`, `notifications/services.py`, `notifications/views.py`)**: Enabled `notifications.notification` in `SHARDED_MODELS`; routed `notification_list`, `mark_read`, `mark_all_read`, and `get_unread_notification_count` by `recipient_id`. Partitioned `bulk_create_notifications` per target `recipient_id` shard alias with `transaction.atomic(using=alias)` and wrote ID fields directly (`recipient_id`, `sender_id`, `photo_id`, `story_id`, `membership_id`).
+- **Targeted `"deletions"` cleanup (`newsfeed/management/commands/run_deletions_consumer.py`)**: Overrode `handle_payloads` to both invalidate follower feeds and delete matching `Notification` rows strictly on `{author_id, *tagged_user_ids}` shards (`cleanup_notifications_for_deleted_photos`).
+- **Batch hydration & stale-photo filtering**: `hydrate_and_filter_notifications` batch-hydrates `sender` and `photo` via `get_users_with_profiles_by_ids` / `get_photos_by_ids` and drops `photo_like`/`photo_comment`/`photo_tag` rows whose `photo_id` is tombstoned in Redis or missing from Postgres.
+- **Drift fixes without modifying `.drift-baseline.json`**: Added shared `get_default_db_alias()` and `get_active_shard_aliases()` to `bses/db_router.py` so `photos/services.py`, `stories/services.py`, and `notifications/services.py` no longer duplicate default-alias logic or import `bses.ryw_middleware` directly (resolving the `AVS` Zone of Pain warning), and extracted `_group_deletion_targets()` to keep cognitive complexity below 15.
+
+### Actions Taken
+- **Modified** `photoz/bses/settings.py`, `photoz/bses/db_router.py`, `photoz/.importlinter`.
+- **Modified** `photoz/photos/services.py`, `photoz/stories/services.py`, `photoz/notifications/services.py`, `photoz/notifications/views.py`, `photoz/newsfeed/management/commands/run_deletions_consumer.py`.
+- **Created** `photoz/tests/test_notifications_sharding.py`: 4 tests covering per-shard ingestion/routing, targeted delete cleanup, tombstone/missing-photo filtering with 0-query hydration, and views + consumer integration.
+
+### Verification
+- `python manage.py check` (`0` issues), `python manage.py makemigrations --check --dry-run` (`No changes detected`), and `python manage.py test tests` (`73` tests in `12.307s`, `OK`) passed.
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`156` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.16`, Grade A, baseline untouched) passed.

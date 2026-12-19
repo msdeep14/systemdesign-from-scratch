@@ -4,24 +4,19 @@ from django.conf import settings
 from django.utils import timezone
 
 from bses.db_router import (
+    get_default_db_alias,
     get_shard_alias_for_entity,
     get_shard_alias_for_key,
     has_shards_configured,
     run_in_shard_threads,
 )
 from bses.id_generator import is_legacy_id
-from bses.ryw_middleware import is_primary_forced
 from stories.models import Story
 from users.services import get_users_with_profiles_by_ids
 
 
 def _default_story_alias(for_write: bool) -> str:
-    if for_write or is_primary_forced():
-        return "default"
-    replicas = [alias for alias in settings.DATABASES if alias.startswith("replica_")]
-    if replicas:
-        return replicas[0]
-    return "replica" if "replica" in settings.DATABASES else "default"
+    return get_default_db_alias(for_write=for_write)
 
 
 def _use_story_shard_reads() -> bool:

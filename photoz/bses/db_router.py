@@ -71,6 +71,25 @@ def _pick_default_read_alias(for_write: bool) -> str:
     return "replica" if "replica" in settings.DATABASES else "default"
 
 
+def get_default_db_alias(for_write: bool = False) -> str:
+    """Return the default primary or replica DB alias respecting RYW."""
+    return _pick_default_read_alias(for_write=for_write)
+
+
+def get_active_shard_aliases(for_write: bool = False) -> list[str]:
+    """Return configured physical shard primary (or replica) aliases respecting RYW."""
+    if not has_shards_configured():
+        return [_pick_default_read_alias(for_write=for_write)]
+    aliases: list[str] = []
+    for primary in get_configured_shard_aliases():
+        if for_write or is_primary_forced():
+            aliases.append(primary)
+        else:
+            replica = f"{primary}_replica"
+            aliases.append(replica if replica in settings.DATABASES else primary)
+    return aliases
+
+
 def get_shard_alias(logical_shard: int, for_write: bool = True) -> str:
     """Resolve the Django DATABASES alias for a logical bucket, respecting RYW and replicas."""
     shard_aliases = get_configured_shard_aliases()

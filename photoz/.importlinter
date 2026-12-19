@@ -34,8 +34,12 @@ ignore_imports =
     notifications.signals -> communities.signals
     notifications.signals -> stories.signals
     notifications.services -> photos.models
+    notifications.services -> photos.services
     notifications.services -> communities.models
     notifications.services -> stories.models
+    notifications.services -> stories.services
+    notifications.services -> users.services
+    newsfeed.management.commands.run_deletions_consumer -> notifications.services
     photos.views -> communities.services
     photos.services -> communities.services
     newsfeed.services -> stories.services
