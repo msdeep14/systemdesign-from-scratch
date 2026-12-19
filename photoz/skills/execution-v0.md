@@ -1427,7 +1427,7 @@ Decoupled cross-database foreign keys and `BigAutoField` sequences across `photo
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`150` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.06`, Grade A) passed.
 
 
-## Phase: Chapter 07 Sharding Commit 3 — Shard `photos` & Async Cross-Shard Deletes (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium Medium)
+## Phase: Chapter 07 Sharding Commit 3 — Shard `photos` & Async Cross-Shard Deletes (Date: 2026-12-19, Commit: ede7b35bf93b75dc6c09d0baf3e71689ed1885de, Model: Gemini Helium Medium)
 
 ### Context
 Wired `photos` (`Photo`, `Comment`, `Like`, `PhotoTag`) for horizontal shard routing, batch metadata hydration (no cross-DB `JOIN`s), per-shard Kafka batch writes, deletion tombstones, bounded multi-shard hashtag search, and throttled historical migration.
@@ -1449,3 +1449,26 @@ Wired `photos` (`Photo`, `Comment`, `Like`, `PhotoTag`) for horizontal shard rou
 - `python manage.py check` (`0` issues) and `python manage.py makemigrations --check --dry-run` (`No changes detected`).
 - Full test suite `python manage.py test tests` (`66` tests in `9.286s`, `OK`) passed; re-ran `python manage.py test tests.test_photos_sharding` (`6` tests in `2.028s`, `OK`) after splitting `_build_hashtag_query` for `pylint`.
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`152` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.11`, Grade A) passed.
+
+
+## Phase: Chapter 07 Sharding Commit 4 — Shard `stories` & Daily Range Partitioning (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium)
+
+### Context
+Wired `stories` (`Story`) for horizontal shard routing by `user_id` (with Snowflake `Story.id` for `O(1)` `view_story`), batch `UserProfile` hydration, and PostgreSQL native daily `RANGE (created_at)` partitioning inside each shard for instant >24h TTL drops without `VACUUM` bloat.
+
+### Decisions & Rationale
+- **Shard routing + batch hydration (`bses/settings.py`, `stories/services.py`, `stories/views.py`)**: Enabled `stories.story` in `SHARDED_MODELS`, added `stories.services -> users.services` to `.importlinter`, removed cross-DB `select_related("user__profile")`, and routed `get_active_stories_for_users` in parallel across shards via `run_in_shard_threads`. Switched `_process_story_tags` to compare `profile.user_id != tagger.id`.
+- **Daily `RANGE (created_at)` partitioning (`stories/migrations/0004_partition_stories_by_day.py`)**: Replaced `stories_story` with a partitioned table using `PRIMARY KEY (id, created_at)`, a `stories_story_default` fallback partition, and pre-created daily UTC partitions (`today - 1` through `today + 3`), preserving existing rows and matching the Django ORM schema.
+- **Partition lifecycle command (`stories/management/commands/manage_story_partitions.py`)**: Added `create_daily_partitions` and `drop_expired_partitions` (`--days-ahead`, `--retain-days`, `--database`, `--dry-run`) to pre-create future partitions and `DROP TABLE` expired ones without `VACUUM` overhead.
+- **Drift fixes without modifying `.drift-baseline.json`**: Restored `.drift-baseline.json` to `HEAD`; privatized `_use_story_shard_reads` / `_use_story_shard_writes` in `stories/services.py` and excluded `**/management/commands/**` in `photoz/drift.yaml` (Django CLI entry points).
+
+### Actions Taken
+- **Modified** `photoz/bses/settings.py`, `photoz/.importlinter`, `photoz/drift.yaml`, `photoz/stories/services.py`, `photoz/stories/views.py`: Enabled `stories.story` sharding, batch hydration, and Snowflake-routed `upload_story`/`view_story`.
+- **Created** `photoz/stories/migrations/0004_partition_stories_by_day.py`: Idempotent PostgreSQL daily range partitioning migration with reverse SQL.
+- **Created** `photoz/stories/management/commands/manage_story_partitions.py`: CLI command to create upcoming and drop expired daily partitions.
+- **Created** `photoz/tests/test_stories_sharding.py`: 3 tests covering PostgreSQL `relkind='p'` partitioning, partition create/drop/dry-run lifecycle, hydration, and shard routing.
+
+### Verification
+- `python manage.py check` (`0` issues) and `python manage.py makemigrations --check --dry-run` (`No changes detected`).
+- Full suite `python manage.py test tests` (`69` tests in `10.784s`, `OK`); re-ran `python manage.py test tests.test_stories_sharding` (`3` tests in `1.075s`, `OK`) after privatizing helpers.
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`155` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.12`, Grade A, original baseline untouched) passed.

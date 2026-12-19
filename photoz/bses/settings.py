@@ -209,6 +209,7 @@ SHARDED_MODELS: set[str] = {
     "photos.comment",
     "photos.like",
     "photos.phototag",
+    "stories.story",
 }
 SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
 

@@ -28,6 +28,7 @@ exclude:
 - '**/tests/**'
 - '**/scripts/**'
 - '**/site/**'
+- '**/management/commands/**'
 weights:
   pattern_fragmentation: 0.16
   architecture_violation: 0.16

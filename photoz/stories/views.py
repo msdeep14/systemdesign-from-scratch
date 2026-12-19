@@ -6,8 +6,14 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from bses.db_router import generate_entity_id_for_key
 from stories.forms import StoryUploadForm
 from stories.models import Story
+from stories.services import (
+    get_story_shard_alias,
+    get_user_story_shard_alias,
+    hydrate_stories_metadata,
+)
 from stories.signals import story_user_tagged
 from users.services import get_user_profile_by_username
 
@@ -20,7 +26,7 @@ def _process_story_tags(story, tagger):
     usernames = set(re.findall(r"@([\w\.]+)", story.caption))
     for username in usernames:
         profile = get_user_profile_by_username(username)
-        if profile and profile.user != tagger:
+        if profile and profile.user_id != tagger.id:
             story_user_tagged.send(
                 sender=Story,
                 story=story,
@@ -36,7 +42,9 @@ def upload_story(request):
         if form.is_valid():
             story = form.save(commit=False)
             story.user = request.user
-            story.save()
+            story.id = generate_entity_id_for_key(request.user.id)
+            db_alias = get_user_story_shard_alias(request.user.id, for_write=True)
+            story.save(using=db_alias, force_insert=True)
             _process_story_tags(story, request.user)
             logger.info(
                 "Story uploaded successfully by %s (Story ID: %s)", request.user.username, story.id
@@ -52,13 +60,15 @@ def upload_story(request):
 
 @login_required
 def view_story(request, id):
-    story = get_object_or_404(Story.objects.select_related("user__profile"), id=id)
+    db_alias = get_story_shard_alias(id, for_write=False)
+    story = get_object_or_404(Story.objects.using(db_alias), id=id)
+    hydrate_stories_metadata([story])
 
     now = timezone.now()
     user_active_stories = list(
-        Story.objects.filter(
-            user=story.user, created_at__gte=now - timezone.timedelta(hours=24)
-        ).order_by("created_at")
+        Story.objects.using(db_alias)
+        .filter(user_id=story.user_id, created_at__gte=now - timezone.timedelta(hours=24))
+        .order_by("created_at")
     )
 
     current_index = -1
