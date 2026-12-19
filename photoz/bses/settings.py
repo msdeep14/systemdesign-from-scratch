@@ -211,10 +211,18 @@ SHARDED_MODELS: set[str] = {
     "photos.phototag",
     "stories.story",
     "notifications.notification",
+    "users.userprofile",
+    "users.usernamelookup",
+    "users.follow",
+    "users.followbyfollowing",
 }
 SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
 
 DATABASE_ROUTERS = ["bses.routers.ShardedRouter"]
+AUTHENTICATION_BACKENDS = [
+    "bses.auth_backend.ShardedAuthBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 SHARDING_WRITE_PRIMARY = os.environ.get("SHARDING_WRITE_PRIMARY", "default")
 SHARDING_DUAL_WRITE = os.environ.get("SHARDING_DUAL_WRITE", "False") == "True"
@@ -511,6 +519,13 @@ KAFKA_TOPICS = {
         "replication_factor": 1,
         "dlq": True,
         "consumer_group": "photoz-deletions-group",
+    },
+    "user_deletions": {
+        "name": "photo.events.user_deletions",
+        "partitions": 12,
+        "replication_factor": 1,
+        "dlq": True,
+        "consumer_group": "photoz-user-deletions-group",
     },
 }
 

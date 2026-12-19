@@ -1474,7 +1474,7 @@ Wired `stories` (`Story`) for horizontal shard routing by `user_id` (with Snowfl
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`155` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.12`, Grade A, original baseline untouched) passed.
 
 
-## Phase: Chapter 07 Sharding Commit 5 — Shard `notifications` & Async Cross-Shard Delete Cleanup (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium)
+## Phase: Chapter 07 Sharding Commit 5 — Shard `notifications` & Async Cross-Shard Delete Cleanup (Date: 2026-12-19, Commit: f47545a50339ccee5dfe7886159b261861426ed4, Model: Gemini Helium)
 
 ### Context
 Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` joins in Kafka notification ingestion, wired targeted photo-delete cleanup into the `"deletions"` Kafka consumer (zero scatter-gather), and added tombstone-aware batch hydration/filtering in `notification_list`.
@@ -1493,3 +1493,19 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
 ### Verification
 - `python manage.py check` (`0` issues), `python manage.py makemigrations --check --dry-run` (`No changes detected`), and `python manage.py test tests` (`73` tests in `12.307s`, `OK`) passed.
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`156` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.16`, Grade A, baseline untouched) passed.
+
+## Phase: Commit 6 — Shard `users` + Dual-Shard `Follow` (Date: 2026-12-19, Commit: Pending, Model: Antigravity)
+- **Analysis & Rationale:** Sharded `UserProfile`, `UsernameLookup`, `Follow`, and `FollowByFollowing` across user shards while keeping `"auth.user"` out of `SHARDED_MODELS` so Django Admin/superusers on `default` continue working. Introduced `UsernameLookup` (`username_display PK -> user_id`) for O(1) login/profile routing, dual-shard `Follow` (`follower_id` primary + `FollowByFollowing` keyed by `following_id`), and async `"user_deletions"` Kafka events.
+- **Actions Taken:**
+  - Updated `photoz/users/models.py`: added `UsernameLookup` and `FollowByFollowing`, decoupled `Follow.follower`/`Follow.following` (`db_constraint=False, on_delete=DO_NOTHING`), and made `Follow.__str__` ID-only.
+  - Added `photoz/bses/auth_backend.py` (`ShardedAuthBackend`) routing Snowflake `user_id` lookups to their owning shard while falling back to `default` for legacy IDs.
+  - Updated `photoz/bses/settings.py` (`AUTHENTICATION_BACKENDS`, `"user_deletions"` Kafka topic, `SHARDED_MODELS`) and `photoz/bses/routers.py` (`_MODEL_SHARD_RULES`).
+  - Updated `photoz/users/services.py` (shard-routed username reserve/resolve/release, dual-shard `bulk_record_follows` with batch deduplication, `delete_reverse_follow`, bounded parallel `search_users` fan-out with `# shortcut:` for future Elasticsearch offload, and parallel `get_users_with_profiles_by_ids`).
+  - Updated `photoz/users/views.py` (`signup_view`, `login_view`, `profile_view`, `edit_profile_view`, `delete_account_view`, `toggle_follow_view`) to route `User`, `UserProfile`, and `Follow` operations via shard helpers.
+  - Generated `photoz/users/migrations/0004_usernamelookup_alter_follow_follower_and_more.py` including idempotent PostgreSQL `RunSQL` widening `auth_user.id` and referencing `user_id`/follow/notification/community columns from `integer` to `bigint`.
+  - Updated `photoz/users/apps.py` to override `auth.User`'s `id` field `get_internal_type` to `"BigAutoField"` (avoiding `EmptyResultSet` on 64-bit Snowflake PK lookups without replacing `AUTH_USER_MODEL` or modifying `site-packages`).
+  - Added `photoz/tests/test_users_sharding.py` (5 tests).
+- **Edge Cases / Errors Fixed:**
+  - `reserve_username` wrapped `UsernameLookup.objects.using(alias).create(...)` in `transaction.atomic(using=alias)` so caught `IntegrityError` rolls back only a savepoint.
+  - Django 5.2 treats `auth.User.id` (`AutoField`) as 32-bit signed `integer`, causing both PostgreSQL `NumericValueOutOfRange` on insert and `EmptyResultSet` on `filter(pk=snowflake_id)` / `update_last_login`; fixed via `RunSQL` (`bigint`) + `id_field.get_internal_type = lambda: "BigAutoField"` (keeping `makemigrations --check --dry-run` clean).
+  - Verified: `78` tests OK (`73` existing + `5` new), `ruff check` & `ruff format --check` OK, `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.18` Grade A (`.drift-baseline.json` untouched).

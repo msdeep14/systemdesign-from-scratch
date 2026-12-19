@@ -5,18 +5,27 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from bses.db_router import generate_random_entity_id
 from bses.kafka import publish_kafka_event
 from photos.services import get_user_public_photos
 from users.forms import UserProfileEditForm, UserRegistrationForm
 from users.models import Follow, UserProfile
 from users.services import (
     decrement_follower_count_redis,
+    delete_reverse_follow,
+    get_follow_shard_alias,
     get_follower_count,
+    get_follower_ids_by_user_id,
+    get_user_profile_by_username,
+    get_user_shard_alias,
     increment_follower_count_redis,
+    release_username,
+    reserve_username,
+    resolve_user_id_by_username,
     search_users,
 )
 
@@ -31,23 +40,32 @@ def signup_view(request):
         form = UserRegistrationForm(request.POST)
         if form.is_valid():
             username_display = form.cleaned_data.get("username_display")
-            # Generate a unique username for django auth user
+            new_user_id = generate_random_entity_id()
+            if not reserve_username(username_display, new_user_id):
+                form.add_error("username_display", "This username is already taken.")
+                return render(request, "users/signup.html", {"form": form})
+
             django_username = str(uuid.uuid4())[:30]
             user_model = get_user_model()
-            user = user_model.objects.create_user(
-                username=django_username,
-                password=form.cleaned_data.get("password"),
-                first_name=form.cleaned_data.get("first_name"),
-                last_name=form.cleaned_data.get("last_name"),
-            )
-            # Create user profile
-            UserProfile.objects.create(
-                user=user,
-                username_display=username_display,
-                first_name=form.cleaned_data.get("first_name"),
-                last_name=form.cleaned_data.get("last_name"),
-            )
-            login(request, user)
+            user_alias = get_user_shard_alias(new_user_id, for_write=True)
+            try:
+                user = user_model.objects.db_manager(user_alias).create_user(
+                    id=new_user_id,
+                    username=django_username,
+                    password=form.cleaned_data.get("password"),
+                    first_name=form.cleaned_data.get("first_name"),
+                    last_name=form.cleaned_data.get("last_name"),
+                )
+                UserProfile.objects.using(user_alias).create(
+                    user=user,
+                    username_display=username_display,
+                    first_name=form.cleaned_data.get("first_name"),
+                    last_name=form.cleaned_data.get("last_name"),
+                )
+            except Exception:
+                release_username(username_display)
+                raise
+            login(request, user, backend="bses.auth_backend.ShardedAuthBackend")
             logger.info("User signed up successfully: %s", username_display)
             messages.success(request, f"Welcome, {username_display}!")
             return redirect("newsfeed")
@@ -64,21 +82,16 @@ def login_view(request):
         return redirect("newsfeed")
 
     if request.method == "POST":
-        # We need to authenticate using the username_display instead of django's username
         username_display = request.POST.get("username")
         password = request.POST.get("password")
-        try:
-            profile = UserProfile.objects.get(username_display=username_display)
-            user = authenticate(request, username=profile.user.username, password=password)
-            if user is not None:
-                login(request, user)
-                logger.info("User logged in successfully: %s", username_display)
-                return redirect("newsfeed")
-            logger.warning("Invalid login attempt for username: %s", username_display)
-            messages.error(request, "Invalid username or password.")
-        except UserProfile.DoesNotExist:
-            logger.warning("Login attempt for non-existent username: %s", username_display)
-            messages.error(request, "Invalid username or password.")
+        user_id = resolve_user_id_by_username(username_display) if username_display else None
+        user = authenticate(request, user_id=user_id, password=password) if user_id else None
+        if user is not None:
+            login(request, user)
+            logger.info("User logged in successfully: %s", username_display)
+            return redirect("newsfeed")
+        logger.warning("Invalid login attempt for username: %s", username_display)
+        messages.error(request, "Invalid username or password.")
 
     return render(request, "users/login.html")
 
@@ -91,19 +104,27 @@ def logout_view(request):
 
 
 def profile_view(request, username):
-    profile = get_object_or_404(
-        UserProfile.objects.select_related("user"), username_display=username
-    )
+    profile = get_user_profile_by_username(username)
+    if profile is None:
+        raise Http404("User not found")
     user_obj = profile.user
 
     photos = get_user_public_photos(user_obj.id)
 
     followers_count = get_follower_count(user_obj.id, profile.follower_count)
-    following_count = user_obj.following.count()
+    target_follow_alias = get_follow_shard_alias(user_obj.id, for_write=False)
+    following_count = (
+        Follow.objects.using(target_follow_alias).filter(follower_id=user_obj.id).count()
+    )
 
     is_following = False
     if request.user.is_authenticated and request.user != user_obj:
-        is_following = Follow.objects.filter(follower=request.user, following=user_obj).exists()
+        viewer_follow_alias = get_follow_shard_alias(request.user.id, for_write=False)
+        is_following = (
+            Follow.objects.using(viewer_follow_alias)
+            .filter(follower_id=request.user.id, following_id=user_obj.id)
+            .exists()
+        )
 
     context = {
         "profile": profile,
@@ -117,7 +138,9 @@ def profile_view(request, username):
 
 @login_required
 def edit_profile_view(request, username):
-    profile = get_object_or_404(UserProfile, username_display=username)
+    profile = get_user_profile_by_username(username)
+    if profile is None:
+        raise Http404("User not found")
 
     if request.user != profile.user:
         logger.warning(
@@ -132,7 +155,7 @@ def edit_profile_view(request, username):
             form.save()
             request.user.first_name = form.cleaned_data.get("first_name")
             request.user.last_name = form.cleaned_data.get("last_name")
-            request.user.save()
+            request.user.save(using=get_user_shard_alias(request.user.id, for_write=True))
             logger.info("Profile updated successfully: %s", username)
             messages.success(request, "Profile updated successfully.")
             return redirect("profile", username=username)
@@ -147,7 +170,9 @@ def edit_profile_view(request, username):
 @login_required
 @require_POST
 def delete_account_view(request, username):
-    profile = get_object_or_404(UserProfile, username_display=username)
+    profile = get_user_profile_by_username(username)
+    if profile is None:
+        raise Http404("User not found")
 
     if request.user != profile.user:
         logger.warning(
@@ -159,12 +184,18 @@ def delete_account_view(request, username):
     user = request.user
     logger.info("Account deleted: %s", username)
     logout(request)
-    follower_ids = list(user.followers.values_list("follower_id", flat=True))
+    follower_ids = get_follower_ids_by_user_id(user.id)
     for f_id in follower_ids:
         cache.delete(f"feed:{f_id}")
     cache.delete(f"feed:{user.id}")
 
-    user.delete()
+    release_username(username)
+    publish_kafka_event(
+        "user_deletions",
+        {"user_id": user.id, "username_display": username},
+        key=str(user.id),
+    )
+    user.delete(using=get_user_shard_alias(user.id, for_write=True))
     messages.success(request, "Your account has been deleted.")
     return redirect("login")
 
@@ -172,16 +203,24 @@ def delete_account_view(request, username):
 @login_required
 @require_POST
 def toggle_follow_view(request, username):
-    profile = get_object_or_404(UserProfile, username_display=username)
+    profile = get_user_profile_by_username(username)
+    if profile is None:
+        raise Http404("User not found")
     target_user = profile.user
 
     if request.user == target_user:
         return JsonResponse({"error": "Cannot follow yourself"}, status=400)
 
-    follow_obj = Follow.objects.filter(follower=request.user, following=target_user).first()
+    follow_alias = get_follow_shard_alias(request.user.id, for_write=True)
+    follow_obj = (
+        Follow.objects.using(follow_alias)
+        .filter(follower_id=request.user.id, following_id=target_user.id)
+        .first()
+    )
 
     if follow_obj:
-        follow_obj.delete()
+        follow_obj.delete(using=follow_alias)
+        delete_reverse_follow(request.user.id, target_user.id)
         decrement_follower_count_redis(target_user.id)
         is_following = False
         logger.info("User %s unfollowed %s", request.user.username, target_user.username)

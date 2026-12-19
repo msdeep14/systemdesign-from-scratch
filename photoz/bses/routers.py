@@ -24,7 +24,9 @@ _MODEL_SHARD_RULES: dict[str, tuple[str | None, str | None]] = {
     "notifications.notification": (None, "recipient_id"),
     "auth.user": ("id", "id"),
     "users.userprofile": (None, "user_id"),
+    "users.usernamelookup": (None, "username_display"),
     "users.follow": (None, "follower_id"),
+    "users.followbyfollowing": (None, "following_id"),
     "communities.community": ("id", None),
     "communities.communitymembership": (None, "community_id"),
 }
