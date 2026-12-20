@@ -1494,7 +1494,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
 - `python manage.py check` (`0` issues), `python manage.py makemigrations --check --dry-run` (`No changes detected`), and `python manage.py test tests` (`73` tests in `12.307s`, `OK`) passed.
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`156` files formatted), `pylint --load-plugins=pylint_django --rcfile=pyproject.toml bses/ photos/ stories/ notifications/ communities/ users/ newsfeed/ tests/` (`10.00/10`), `lint-imports --config=.importlinter --no-cache` (`1` kept, `0` broken), and `drift-analyzer analyze --fail-on=high --baseline=.drift-baseline.json` (`Score 0.16`, Grade A, baseline untouched) passed.
 
-## Phase: Commit 6 — Shard `users` + Dual-Shard `Follow` (Date: 2026-12-19, Commit: Pending, Model: Antigravity)
+## Phase: Commit 6 — Shard `users` + Dual-Shard `Follow` (Date: 2026-12-19, Commit: a782c07c20e10804322c54562db5cd29eb3d252d, Model: Gemini Helium Medium)
 - **Analysis & Rationale:** Sharded `UserProfile`, `UsernameLookup`, `Follow`, and `FollowByFollowing` across user shards while keeping `"auth.user"` out of `SHARDED_MODELS` so Django Admin/superusers on `default` continue working. Introduced `UsernameLookup` (`username_display PK -> user_id`) for O(1) login/profile routing, dual-shard `Follow` (`follower_id` primary + `FollowByFollowing` keyed by `following_id`), and async `"user_deletions"` Kafka events.
 - **Actions Taken:**
   - Updated `photoz/users/models.py`: added `UsernameLookup` and `FollowByFollowing`, decoupled `Follow.follower`/`Follow.following` (`db_constraint=False, on_delete=DO_NOTHING`), and made `Follow.__str__` ID-only.
@@ -1509,3 +1509,15 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - `reserve_username` wrapped `UsernameLookup.objects.using(alias).create(...)` in `transaction.atomic(using=alias)` so caught `IntegrityError` rolls back only a savepoint.
   - Django 5.2 treats `auth.User.id` (`AutoField`) as 32-bit signed `integer`, causing both PostgreSQL `NumericValueOutOfRange` on insert and `EmptyResultSet` on `filter(pk=snowflake_id)` / `update_last_login`; fixed via `RunSQL` (`bigint`) + `id_field.get_internal_type = lambda: "BigAutoField"` (keeping `makemigrations --check --dry-run` clean).
   - Verified: `78` tests OK (`73` existing + `5` new), `ruff check` & `ruff format --check` OK, `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.18` Grade A (`.drift-baseline.json` untouched).
+
+## Phase: Commit 7 — Shard `communities` (Dual `CommunityMembership`, `CommunityPhotoFeed`) (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium Medium)
+- **Analysis & Rationale:** Sharded `Community`, `CommunityMembership`, `UserCommunityMembership`, and `CommunityPhotoFeed` across community/user shards so `list_communities`, `get_accepted_community_ids`, and `community_detail` avoid scatter-gather and cross-DB joins.
+- **Actions Taken:**
+  - Updated `photoz/communities/models.py`: added `UserCommunityMembership` (keyed by `user_id`, stores `membership_id` for O(1) `respond_invitation` routing) and `CommunityPhotoFeed` (keyed by `community_id`, indexed on `(community_id, -created_at)`).
+  - Generated `photoz/communities/migrations/0003_communityphotofeed_usercommunitymembership.py`.
+  - Updated `photoz/bses/settings.py` (`SHARDED_MODELS`), `photoz/bses/routers.py` (`_MODEL_SHARD_RULES`), and `photoz/.importlinter` (`notifications.services -> communities.services`).
+  - Updated `photoz/communities/services.py` (shard alias helpers, parallel `get_communities_by_ids`, `sync_user_community_membership`, `get_accepted_community_ids` with legacy fallback, `get_membership_for_user`, `record_community_photo`, `remove_community_photo`, `get_community_photo_ids`).
+  - Updated `photoz/communities/views.py` to route all community/membership reads and writes through shard helpers and hydrate member profiles via `get_users_with_profiles_by_ids` (no cross-DB `select_related`).
+  - Hooked `record_community_photo` / `remove_community_photo` into `photoz/photos/views.py` (`upload_photo`, `delete_photo`) and routed `_build_member_invited_notification` in `photoz/notifications/services.py`.
+  - Added `photoz/tests/test_communities_sharding.py` (3 tests).
+- **Verification:** `81/81` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`161` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).

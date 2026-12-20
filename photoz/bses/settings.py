@@ -215,6 +215,10 @@ SHARDED_MODELS: set[str] = {
     "users.usernamelookup",
     "users.follow",
     "users.followbyfollowing",
+    "communities.community",
+    "communities.communitymembership",
+    "communities.usercommunitymembership",
+    "communities.communityphotofeed",
 }
 SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
 

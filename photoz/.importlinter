@@ -36,6 +36,7 @@ ignore_imports =
     notifications.services -> photos.models
     notifications.services -> photos.services
     notifications.services -> communities.models
+    notifications.services -> communities.services
     notifications.services -> stories.models
     notifications.services -> stories.services
     notifications.services -> users.services

@@ -10,6 +10,7 @@ from django.db import transaction
 
 from bses.db_router import get_default_db_alias, get_shard_alias_for_key, has_shards_configured
 from communities.models import Community, CommunityMembership
+from communities.services import get_communities_by_ids, get_community_shard_alias
 from notifications.models import Notification
 from photos.models import Photo
 from photos.services import (
@@ -75,10 +76,14 @@ def _build_photo_activity_notification(event: dict[str, Any]) -> tuple[str, Noti
 
 def _build_member_invited_notification(event: dict[str, Any]) -> tuple[str, Notification] | None:
     try:
-        community = Community.objects.get(id=event["community_id"])
+        community_id = event["community_id"]
+        community = get_communities_by_ids([community_id]).get(community_id)
+        if community is None:
+            raise Community.DoesNotExist(f"Community {community_id} not found")
         target_user_id = event["target_user_id"]
         inviter = User.objects.select_related("profile").get(id=event["inviter_id"])
-        membership = CommunityMembership.objects.get(id=event["membership_id"])
+        comm_alias = get_community_shard_alias(community_id, for_write=False)
+        membership = CommunityMembership.objects.using(comm_alias).get(id=event["membership_id"])
         alias = get_notification_shard_alias(target_user_id, for_write=True)
         notif = Notification(
             recipient_id=target_user_id,

@@ -29,6 +29,8 @@ _MODEL_SHARD_RULES: dict[str, tuple[str | None, str | None]] = {
     "users.followbyfollowing": (None, "following_id"),
     "communities.community": ("id", None),
     "communities.communitymembership": (None, "community_id"),
+    "communities.usercommunitymembership": (None, "user_id"),
+    "communities.communityphotofeed": (None, "community_id"),
 }
 
 

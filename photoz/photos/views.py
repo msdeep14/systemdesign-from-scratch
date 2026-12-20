@@ -17,6 +17,8 @@ from communities.services import (
     get_accepted_community_ids,
     get_community_by_id,
     is_user_member_of_community,
+    record_community_photo,
+    remove_community_photo,
 )
 from photos.cdn import invalidate_cache
 from photos.forms import PhotoUploadForm
@@ -61,6 +63,8 @@ def upload_photo(request):
                 photo.community = community
             db_alias = get_user_photo_shard_alias(request.user.id, for_write=True)
             photo.save(using=db_alias, force_insert=True)
+            if community:
+                record_community_photo(community.id, photo.id, photo.created_at)
 
             publish_kafka_event(
                 "uploads",
@@ -146,6 +150,7 @@ def delete_photo(request, id):
         return JsonResponse({"error": "Unauthorized"}, status=403)
 
     photo_id = photo.id
+    community_id = photo.community_id
     image_path = photo.image.name
     tagged_user_ids = list(
         PhotoTag.objects.using(db_alias).filter(photo_id=photo_id).values_list("user_id", flat=True)
@@ -153,6 +158,8 @@ def delete_photo(request, id):
 
     # Delete from DB first, then invalidate cache and set tombstone.
     photo.delete(using=db_alias)
+    if community_id:
+        remove_community_photo(community_id, photo_id)
     invalidate_cache(image_path)
     mark_photo_deleted_tombstone(photo_id)
 
