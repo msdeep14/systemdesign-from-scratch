@@ -77,6 +77,39 @@ To stop the cluster:
 docker compose down
 ```
 
+## Sharded PostgreSQL Cluster (Local 4-Shard Override)
+
+To run `photoz` across 4 horizontal PostgreSQL shards (`shard_0..shard_3`) plus `default`, layer `docker-compose-sharded.yml` on top of `docker-compose.yml`:
+
+```bash
+cd photoz
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml up -d
+```
+
+This adds:
+- **`db-shard-0..3`** (`postgres:15`, `0.10 CPU / 384M` each, host ports `5440–5443`, `01-pgbouncer-auth.sql` init only)
+- **`pgbouncer-shard-0..3`** (`edoburu/pgbouncer`, `max_client_conn = 1000`, `1s` query timeouts, host ports `6440–6443`)
+- **`web` override**: migrates `default` and `shard_0..3` directly on port `5432`, then runs Gunicorn with `DB_SHARD_HOSTS`, `SHARDING_WRITE_PRIMARY=shards`, and `SHARDING_READ_SOURCE=shards`
+
+Seed 500,000 Snowflake-ID photos across all 4 shards (bypassing PgBouncer's `1s` timeout):
+```bash
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml exec -T \
+  -e DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 \
+  web python manage.py seed_write_scale_photos --users 100 --photos 500000 --batch-size 2000
+```
+
+Connect to an individual shard with `psql`:
+```bash
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml exec db-shard-0 psql -U postgres -d bses
+```
+
+To stop the sharded cluster (add `-v` to wipe shard volumes):
+```bash
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml down
+```
+
+For full Chapter 07 migration details and benchmark comparisons, see [chapter07/db-write-scaling/README.md](../chapter07/db-write-scaling/README.md).
+
 ## Redis Sentinel Deployment (Local)
 
 The local environment supports a high-availability Redis Sentinel cluster (1 Primary, 3 Replicas, 3 Sentinels).

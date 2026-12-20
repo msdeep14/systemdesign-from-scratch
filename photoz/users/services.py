@@ -149,17 +149,19 @@ def get_follower_count(user_id: int, db_follower_count: int) -> int:
 
 def get_followed_user_ids(user):
     """Returns a list of IDs of users that the given user follows."""
-    alias = get_follow_shard_alias(user.id, for_write=False)
+    user_id = user.id if hasattr(user, "id") else int(user)
+    alias = get_follow_shard_alias(user_id, for_write=False)
     return list(
         Follow.objects.using(alias)
-        .filter(follower_id=user.id)
+        .filter(follower_id=user_id)
         .values_list("following_id", flat=True)
     )
 
 
 def get_follower_user_ids(user):
     """Returns a list of IDs of users that follow the given user."""
-    return get_follower_ids_by_user_id(user.id)
+    user_id = user.id if hasattr(user, "id") else int(user)
+    return get_follower_ids_by_user_id(user_id)
 
 
 def get_celebrity_followed_ids(user_id: int, follower_threshold: int) -> list[int]:

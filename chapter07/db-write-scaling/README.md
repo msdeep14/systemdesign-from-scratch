@@ -208,6 +208,7 @@ fields @timestamp, @logStream, @message
 | Environment | Topology & Data | Peak OK/s | Errors | DB & Infrastructure Telemetry |
 |---|---|---|---|---|
 | **Local Docker** (`USE_S3=True` WAN) | `1` `web` (`4×128`), `db` (`0.10 CPU / 384M`), `pgbouncer` (`1s` timeout), `500,232` rows (`242 MB`) | `96.8` (`150` conc) -> drops to `57.8` (`300` conc) | **`33.8%` `http_500`** (`300` conc), **`40.6%` `http_500`** (`450` conc), `0` `502`/`504` | `web` EMF `DatabaseLatency` `~3080ms`; `pgbouncer` `query timeout` (`wait = 668ms/715ms`); `INSERT` max `11.8s` |
+| **Local Docker (4 Shards)** (`USE_S3=True` WAN) | `1` `web` (`4×128`), `4 × db-shard` (`0.10 CPU / 384M` each), `4 × pgbouncer` (`1s` timeout), `500,000` rows (`256 MB` total / `52–71 MB` per shard) | **`422.0`** (`300` conc) -> `345.5` (`450` conc) | **`0.03%` `http_500`** (`10 / 31,273`), `0` `502`/`504` | Per-shard `INSERT` `0.96–2.01ms` avg (`1.9–2.5s` max); `shard_0=8,313`, `shard_1=7,558`, `shard_2=8,906`, `shard_3=6,496` |
 | **AWS Run 1** (2 App nodes, laptop client) | `2 × t3.large` App (`cpu_low` scaled down to `min=2`), `1 × t3.small` DB (`5M` rows) | `142.4` (flat `150->500`) | `0` | `sv_active = 0–1/16`, `cl_waiting = 0`, `INSERT` `0.16ms` avg; `web-1` `RequestLatency` `67–668ms` vs laptop `p50=3073ms` |
 | **AWS Run 2** (6 App nodes, laptop client) | `6 × t3.large` App (`cl_active=767`), `1 × t3.small` DB (`5,069,609` rows / `2,375 MB` total / `598 MB` GIN) | `458.2` (`150` conc) -> flat `~436/s` (`300–500`) | `0` | `sv_active` peaked `6/16` (`sv_idle=10`), `cl_waiting = 0`, `INSERT` `0.17ms` avg (`201.72ms` max) |
 | **AWS Run 3** (Single `t3.medium` load-gen, `~5` App nodes, unseeded DB) | `~5` App nodes (`cl_active=639`), `1 × t3.small` DB (unseeded, `fastupdate=on`) | `394.9` (`50` conc) -> drops to `195.9` (`500` conc, `p50=2034ms`) | `8` `http_502` (`50` conc), `0` DB errors | `INSERT` `0.19ms` avg, `cl_waiting = 0`, `sv_active = 0–1/16` |
@@ -240,3 +241,68 @@ To push single-primary PostgreSQL past its saturation tipping point cleanly befo
    - Because `db_node` sets `delete_on_termination = true`, overnight teardowns wipe Postgres. Use `iaac/aws/terraform/destroy.sh --skip-db` (with `create_db_node = false` and `existing_db_private_ip` on rebuild) or snapshot the EBS volume to avoid re-seeding `5M+` rows (note: `seed_write_scale_photos` itself incurs `$0` S3 cost).
 5. **Proceed to Phase 2 (4-Shard PostgreSQL Scaling):**
    - Once the failing single-primary baseline (`OK/s`, `p95`, `% http_500`, `DatabaseLatency`, `cl_waiting`) is recorded, implement horizontal sharding (`docs/superpowers/plans/2026-12-12-postgres-horizontal-sharding.md`) across `4 × t3.small` shards (`~1.25M` rows / `~590 MB` per shard) and measure before/after write scaling under identical load.
+
+---
+
+## 6. Local 4-Shard Cluster Setup (Containers & Migrations)
+
+### New Containers Added (`photoz/docker-compose-sharded.yml`)
+
+Layered on top of `photoz/docker-compose.yml` (`docker compose -f docker-compose.yml -f docker-compose-sharded.yml up -d`):
+
+| Container | Image / Role | Limits & Pooling | Host Port |
+|---|---|---|---|
+| `db-shard-0` .. `db-shard-3` | `postgres:15` (standalone primaries, `01-pgbouncer-auth.sql` only) | `0.10 CPU / 384M`, `max_connections=20`, `pg_stat_statements`, `log_min_duration_statement=500` | `5440`–`5443` |
+| `pgbouncer-shard-0` .. `pgbouncer-shard-3` | `edoburu/pgbouncer:latest` (uses `entrypoint:` to rewrite `host=db ` → `host=db-shard-{i} `) | `max_client_conn=1000`, `default_pool_size=16`, `query_wait_timeout=1`, `query_timeout=1` | `6440`–`6443` |
+| `web` *(override)* | Migrates `default` + `shard_0..3` on port `5432`, then runs Gunicorn (`4×128`) | `DB_SHARD_HOSTS=pgbouncer-shard-0:6432,...`, `SHARDING_WRITE_PRIMARY=shards`, `SHARDING_READ_SOURCE=shards` | via `nlb-sim` (`80`) |
+
+New named volumes: `postgres_shard_0_data` .. `postgres_shard_3_data`.
+
+> **Notes:**
+> - `"contenttypes"` is included in `SHARDED_APPS` (`bses/settings.py` & `bses/routers.py`) because `auth.0001_initial` has a foreign key to `django_content_type`.
+> - If `photoz-db-1` is recreated while `pgbouncer` is already running, restart `pgbouncer` (`docker compose restart pgbouncer`) so it clears cached auth state.
+
+### Sharding Migrations Added in Chapter 07
+
+| App | Migration | Purpose |
+|---|---|---|
+| `photos` | `0007_backfill_likes_comments_count.py` *(updated)* | Routes backfill queries and `transaction.atomic()` via `schema_editor.connection.alias` so fresh shard migrations pass `ShardedRouter` |
+| `photos` | `0009_alter_comment_user_alter_like_user_and_more.py` | Decouples cross-DB FKs (`db_constraint=False`, `DO_NOTHING`), converts `Photo.id` to Snowflake `BigIntegerField` |
+| `stories` | `0003_alter_story_id_alter_story_user.py` | Decouples `Story.user`, converts `Story.id` to Snowflake `BigIntegerField` |
+| `stories` | `0004_partition_stories_by_day.py` | Converts `stories_story` to PostgreSQL daily `PARTITION BY RANGE (created_at)` |
+| `notifications` | `0004_alter_notification_membership_and_more.py` | Decouples cross-DB FKs (`recipient`, `sender`, `photo`, `story`, `membership`) |
+| `users` | `0004_usernamelookup_alter_follow_follower_and_more.py` | Adds `UsernameLookup` and `FollowByFollowing`, decouples `Follow` FKs, widens `auth_user.id` and referencing `user_id`/follow/notification/community columns from `integer` to `bigint` |
+| `communities` | `0002_alter_community_creator_alter_community_id_and_more.py` | Decouples `Community.creator` / `CommunityMembership.user`, converts `Community.id` to Snowflake `BigIntegerField` |
+| `communities` | `0003_communityphotofeed_usercommunitymembership.py` | Adds `UserCommunityMembership` (keyed by `user_id`) and `CommunityPhotoFeed` (keyed by `community_id`) |
+
+### Generate, Migrate, Seed & Benchmark
+
+```bash
+# 1. Regenerate migrations if you change models (run from photoz/)
+source ./venv/bin/activate
+python manage.py makemigrations photos stories notifications users communities
+
+# 2. Bring up default + 4 shards (web auto-runs migrate on default and shard_0..3)
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml up -d
+
+# 3. Or run migrations manually against each shard (bypassing PgBouncer)
+for db in default shard_0 shard_1 shard_2 shard_3; do
+  docker compose -f docker-compose.yml -f docker-compose-sharded.yml exec -T \
+    -e POSTGRES_HOST=db -e POSTGRES_PORT=5432 \
+    -e DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 \
+    web python manage.py migrate --database="$db"
+done
+
+# 4. Seed 500k Snowflake-ID photos across shard_0..3
+docker compose -f docker-compose.yml -f docker-compose-sharded.yml exec -T \
+  -e DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 \
+  web python manage.py seed_write_scale_photos --users 100 --photos 500000 --batch-size 2000
+
+# 5. Verify row counts per shard and run benchmark (from repo root)
+for i in 0 1 2 3; do
+  docker compose -f photoz/docker-compose.yml -f photoz/docker-compose-sharded.yml exec -T db-shard-$i \
+    psql -U postgres -d bses -c "SELECT count(*), pg_size_pretty(pg_total_relation_size('photos_photo')) FROM photos_photo;"
+done
+python chapter07/db-write-scaling/benchmark_write_bottleneck.py \
+  --host http://localhost --stages 50,150,300,450 --duration 20
+```

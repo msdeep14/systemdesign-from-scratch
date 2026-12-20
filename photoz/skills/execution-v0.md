@@ -1521,3 +1521,32 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Hooked `record_community_photo` / `remove_community_photo` into `photoz/photos/views.py` (`upload_photo`, `delete_photo`) and routed `_build_member_invited_notification` in `photoz/notifications/services.py`.
   - Added `photoz/tests/test_communities_sharding.py` (3 tests).
 - **Verification:** `81/81` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`161` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
+
+## Phase: Commit 8 — Local Sharded Stack & Multi-Shard Seeders (Date: 2026-12-20, Commit: Pending, Model: Antigravity)
+- **Analysis & Rationale:** Added a Docker Compose override (`docker-compose-sharded.yml`) to run 4 capped PostgreSQL shards + PgBouncer poolers alongside `default` without duplicating the full `docker-compose.yml` stack, and made both benchmark seed commands shard-aware with Snowflake IDs.
+- **Actions Taken:**
+  - Added `photoz/docker-compose-sharded.yml`: `db-shard-0..3` (`postgres:15`, `0.10 CPU / 384M`, `max_connections=20`, host ports `5440..5443`), `pgbouncer-shard-0..3` (rewriting `host=db ` -> `host=db-shard-{i} ` on `pgbouncer/pgbouncer.ini`, inheriting `max_client_conn=1000`, `1s` query timeouts), and `web` override running migrations directly against `default` + `shard_0..3` with `DB_SHARD_HOSTS`, `SHARDING_WRITE_PRIMARY=shards`, and `SHARDING_READ_SOURCE=shards`.
+  - Updated `photoz/photos/management/commands/seed_write_scale_photos.py`: assigns Snowflake `User.id` / `Photo.id` and routes `bulk_create` batches across active shards (extracted `_seed_batch` helper).
+  - Updated `photoz/users/management/commands/seed_celebrity_users.py`: shard-aware celebrity/base user creation, `reserve_username`, and dual-shard `Follow` + `FollowByFollowing` seeding (extracted `_insert_follow_batch` helper).
+  - Updated `photoz/users/apps.py`: added `cast_db_type` and `rel_db_type` returning `"bigint"` on `auth.User.id` so Django 5.2 PostgreSQL multi-row `UNNEST(ARRAY[...]::bigint[])` `bulk_create` works with 64-bit Snowflake `user_id`s.
+  - Added `photoz/tests/test_sharded_seeders.py` (2 tests).
+- **Edge Cases / Errors Fixed:**
+  - Django 5.2 multi-row `bulk_create` on PostgreSQL casts `Photo.user_id` via `User.id`'s `cast_db_type` / `rel_db_type` (`integer[]`), causing `NumericValueOutOfRange` for Snowflake `user_id`s even when the column is `bigint`; fixed in `UsersConfig.ready()`.
+- **Verification:** `docker compose -f docker-compose.yml -f docker-compose-sharded.yml config --quiet` exit `0`, `83/83` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.21` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
+
+## Phase: Local 4-Shard E2E Validation & Benchmark (Date: 2026-12-20, Commit: Pending, Model: Antigravity)
+- **Live Bugs Caught & Fixed:**
+  - `photoz/docker-compose-sharded.yml`: replaced `command:` with `entrypoint:` on `pgbouncer-shard-0..3` (so `/entrypoint.sh` doesn't require `DB_HOST`) and mounted only `01-pgbouncer-auth.sql` on standalone shards (avoids unexecutable `03-create-replication-slots.sh`).
+  - `photoz/bses/settings.py` & `photoz/bses/routers.py`: added `"contenttypes"` to `SHARDED_APPS` (`auth.0001_initial` FK dependency on `django_content_type`) and routed `auth.User` writes with Snowflake IDs to their owning shard (so `update_last_login` inside `login()` works).
+  - `photoz/photos/migrations/0007_backfill_likes_comments_count.py`: routed all queries and `transaction.atomic()` via `schema_editor.connection.alias`.
+  - `photoz/users/forms.py`: replaced unrouted `UserProfile.objects.filter(...)` with `resolve_user_id_by_username(username)`.
+  - `photoz/photos/views.py`, `photoz/stories/views.py`, `photoz/communities/views.py`: pre-populated `instance=` with routing key so `ModelForm.is_valid()` constraint validation routes to the target shard.
+  - `photoz/bses/auth_backend.py`: added `.select_related("profile")` so `request.user.profile` is preloaded from the same shard without lazy unrouted reads.
+  - `photoz/users/services.py` & `photoz/communities/services.py`: accepted `int | User` in `get_followed_user_ids`, `get_follower_user_ids`, `get_accepted_community_ids`, and `is_user_member_of_community`.
+- **E2E Validation:** `signup: 302 | upload: 302 | profile: 200 | newsfeed: 200 | logout: 302 | login: 302` (`UsernameLookup=shard_0`, `User/Profile=shard_1`, `Photo=shard_2`, `default=0`).
+- **Benchmark (`500,000` seeded Snowflake photos across 4 shards, `stages 50,150,300,450`, `duration 20s`):**
+  - `shard_0=140,000 (71 MB)`, `shard_1=100,000 (52 MB)`, `shard_2=120,000 (62 MB)`, `shard_3=140,000 (71 MB)`.
+  - Peak `422.0 OK/s` at `300` conc (vs `96.8 OK/s` single primary = **4.36×** peak; **7.3×** at `300` conc where single primary fell to `57.8 OK/s`).
+  - Errors: `10 / 31,273` (`0.03%` `http_500`, `0` `502`/`504`) vs `33.8–40.6%` `http_500` on single primary.
+  - Per-shard `INSERT` stats (`31,273` total): `shard_0: 8,313 (2.01 ms avg)`, `shard_1: 7,558 (1.61 ms avg)`, `shard_2: 8,906 (1.15 ms avg)`, `shard_3: 6,496 (0.96 ms avg)`.
+- **Verification:** `83/83` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).

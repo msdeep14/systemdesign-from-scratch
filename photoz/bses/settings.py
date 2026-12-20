@@ -220,7 +220,15 @@ SHARDED_MODELS: set[str] = {
     "communities.usercommunitymembership",
     "communities.communityphotofeed",
 }
-SHARDED_APPS = {"photos", "stories", "notifications", "users", "communities", "auth"}
+SHARDED_APPS = {
+    "contenttypes",
+    "photos",
+    "stories",
+    "notifications",
+    "users",
+    "communities",
+    "auth",
+}
 
 DATABASE_ROUTERS = ["bses.routers.ShardedRouter"]
 AUTHENTICATION_BACKENDS = [

@@ -38,7 +38,7 @@ def _process_story_tags(story, tagger):
 @login_required
 def upload_story(request):
     if request.method == "POST":
-        form = StoryUploadForm(request.POST, request.FILES)
+        form = StoryUploadForm(request.POST, request.FILES, instance=Story(user_id=request.user.id))
         if form.is_valid():
             story = form.save(commit=False)
             story.user = request.user

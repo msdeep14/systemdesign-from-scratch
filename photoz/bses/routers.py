@@ -155,8 +155,17 @@ class ShardedRouter:
         if active_alias:
             return _base_shard_alias(active_alias)
 
+        hint_instance = hints.get("instance")
+        if (
+            model._meta.label_lower == "auth.user"
+            and has_shards_configured()
+            and hint_instance is not None
+            and getattr(hint_instance, "id", None) is not None
+            and not is_legacy_id(hint_instance.id)
+        ):
+            return get_shard_alias_for_entity(hint_instance.id, for_write=True)
+
         if self._is_sharded_model(model):
-            hint_instance = hints.get("instance")
             resolved = self._resolve_instance_alias(model, hint_instance, for_write=True)
             if resolved:
                 return resolved
@@ -189,7 +198,15 @@ class ShardedRouter:
             sharded_apps = getattr(
                 settings,
                 "SHARDED_APPS",
-                {"photos", "stories", "notifications", "users", "communities", "auth"},
+                {
+                    "contenttypes",
+                    "photos",
+                    "stories",
+                    "notifications",
+                    "users",
+                    "communities",
+                    "auth",
+                },
             )
             return app_label in sharded_apps
         return False

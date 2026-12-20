@@ -13,4 +13,6 @@ class UsersConfig(AppConfig):
         id_field = get_user_model()._meta.get_field("id")
         if isinstance(id_field, models.AutoField) and not isinstance(id_field, models.BigAutoField):
             id_field.get_internal_type = lambda: "BigAutoField"
+            id_field.cast_db_type = lambda connection: "bigint"
+            id_field.rel_db_type = lambda connection: "bigint"
         import users.signals  # noqa: F401  # pylint: disable=import-outside-toplevel

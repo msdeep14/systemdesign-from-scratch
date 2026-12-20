@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from bses.db_router import generate_random_entity_id
 from communities.forms import CommunityForm
-from communities.models import CommunityMembership
+from communities.models import Community, CommunityMembership
 from communities.services import (
     get_accepted_community_ids,
     get_communities_by_ids,
@@ -35,10 +35,13 @@ def list_communities(request):
 @login_required
 def create_community(request):
     if request.method == "POST":
-        form = CommunityForm(request.POST)
+        new_community_id = generate_random_entity_id()
+        form = CommunityForm(
+            request.POST, instance=Community(id=new_community_id, creator_id=request.user.id)
+        )
         if form.is_valid():
             community = form.save(commit=False)
-            community.id = generate_random_entity_id()
+            community.id = new_community_id
             community.creator_id = request.user.id
             alias = get_community_shard_alias(community.id, for_write=True)
             community.save(using=alias, force_insert=True)

@@ -54,7 +54,7 @@ def upload_photo(request):
             return redirect("community_detail", id=community.id)
 
     if request.method == "POST":
-        form = PhotoUploadForm(request.POST, request.FILES)
+        form = PhotoUploadForm(request.POST, request.FILES, instance=Photo(user_id=request.user.id))
         if form.is_valid():
             photo = form.save(commit=False)
             photo.user = request.user

@@ -1,0 +1,191 @@
+services:
+  db-shard-0:
+    image: postgres:15
+    command:
+      [
+        "postgres",
+        "-c", "max_connections=20",
+        "-c", "shared_preload_libraries=pg_stat_statements",
+        "-c", "log_min_duration_statement=500"
+      ]
+    deploy:
+      resources:
+        limits:
+          cpus: '0.10'
+          memory: 384M
+    environment:
+      POSTGRES_DB: bses
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_shard_0_data:/var/lib/postgresql/data
+      - ./postgres-init/01-pgbouncer-auth.sql:/docker-entrypoint-initdb.d/01-pgbouncer-auth.sql:ro
+    ports:
+      - "5440:5432"
+
+  db-shard-1:
+    image: postgres:15
+    command:
+      [
+        "postgres",
+        "-c", "max_connections=20",
+        "-c", "shared_preload_libraries=pg_stat_statements",
+        "-c", "log_min_duration_statement=500"
+      ]
+    deploy:
+      resources:
+        limits:
+          cpus: '0.10'
+          memory: 384M
+    environment:
+      POSTGRES_DB: bses
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_shard_1_data:/var/lib/postgresql/data
+      - ./postgres-init/01-pgbouncer-auth.sql:/docker-entrypoint-initdb.d/01-pgbouncer-auth.sql:ro
+    ports:
+      - "5441:5432"
+
+  db-shard-2:
+    image: postgres:15
+    command:
+      [
+        "postgres",
+        "-c", "max_connections=20",
+        "-c", "shared_preload_libraries=pg_stat_statements",
+        "-c", "log_min_duration_statement=500"
+      ]
+    deploy:
+      resources:
+        limits:
+          cpus: '0.10'
+          memory: 384M
+    environment:
+      POSTGRES_DB: bses
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_shard_2_data:/var/lib/postgresql/data
+      - ./postgres-init/01-pgbouncer-auth.sql:/docker-entrypoint-initdb.d/01-pgbouncer-auth.sql:ro
+    ports:
+      - "5442:5432"
+
+  db-shard-3:
+    image: postgres:15
+    command:
+      [
+        "postgres",
+        "-c", "max_connections=20",
+        "-c", "shared_preload_libraries=pg_stat_statements",
+        "-c", "log_min_duration_statement=500"
+      ]
+    deploy:
+      resources:
+        limits:
+          cpus: '0.10'
+          memory: 384M
+    environment:
+      POSTGRES_DB: bses
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_shard_3_data:/var/lib/postgresql/data
+      - ./postgres-init/01-pgbouncer-auth.sql:/docker-entrypoint-initdb.d/01-pgbouncer-auth.sql:ro
+    ports:
+      - "5443:5432"
+
+  pgbouncer-shard-0:
+    image: edoburu/pgbouncer:latest
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "sed 's/host=db /host=db-shard-0 /' /tmp/pgbouncer.ini > /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
+      ]
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/tmp/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6440:6432"
+    depends_on:
+      - db-shard-0
+
+  pgbouncer-shard-1:
+    image: edoburu/pgbouncer:latest
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "sed 's/host=db /host=db-shard-1 /' /tmp/pgbouncer.ini > /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
+      ]
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/tmp/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6441:6432"
+    depends_on:
+      - db-shard-1
+
+  pgbouncer-shard-2:
+    image: edoburu/pgbouncer:latest
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "sed 's/host=db /host=db-shard-2 /' /tmp/pgbouncer.ini > /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
+      ]
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/tmp/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6442:6432"
+    depends_on:
+      - db-shard-2
+
+  pgbouncer-shard-3:
+    image: edoburu/pgbouncer:latest
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "sed 's/host=db /host=db-shard-3 /' /tmp/pgbouncer.ini > /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
+      ]
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/tmp/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6443:6432"
+    depends_on:
+      - db-shard-3
+
+  web:
+    command: >
+      bash -c "
+        POSTGRES_HOST=db POSTGRES_PORT=5432 DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 python manage.py migrate --database=default &&
+        POSTGRES_HOST=db POSTGRES_PORT=5432 DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 python manage.py migrate --database=shard_0 &&
+        POSTGRES_HOST=db POSTGRES_PORT=5432 DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 python manage.py migrate --database=shard_1 &&
+        POSTGRES_HOST=db POSTGRES_PORT=5432 DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 python manage.py migrate --database=shard_2 &&
+        POSTGRES_HOST=db POSTGRES_PORT=5432 DB_SHARD_HOSTS=db-shard-0:5432,db-shard-1:5432,db-shard-2:5432,db-shard-3:5432 python manage.py migrate --database=shard_3 &&
+        python manage.py collectstatic --noinput &&
+        gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 128 --keep-alive 65 --timeout 120 bses.wsgi:application
+      "
+    environment:
+      - DB_SHARD_HOSTS=pgbouncer-shard-0:6432,pgbouncer-shard-1:6432,pgbouncer-shard-2:6432,pgbouncer-shard-3:6432
+      - SHARDING_WRITE_PRIMARY=shards
+      - SHARDING_READ_SOURCE=shards
+    depends_on:
+      - db-shard-0
+      - db-shard-1
+      - db-shard-2
+      - db-shard-3
+      - pgbouncer-shard-0
+      - pgbouncer-shard-1
+      - pgbouncer-shard-2
+      - pgbouncer-shard-3
+
+volumes:
+  postgres_shard_0_data:
+  postgres_shard_1_data:
+  postgres_shard_2_data:
+  postgres_shard_3_data:

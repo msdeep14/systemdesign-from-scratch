@@ -1,6 +1,7 @@
 from django import forms
 
 from users.models import UserProfile
+from users.services import resolve_user_id_by_username
 
 
 class UserRegistrationForm(forms.Form):
@@ -21,7 +22,7 @@ class UserRegistrationForm(forms.Form):
                 f"The username '{username}' is reserved and cannot be used."
             )
 
-        if UserProfile.objects.filter(username_display__iexact=username).exists():
+        if resolve_user_id_by_username(username) is not None:
             raise forms.ValidationError("This username is already taken.")
         return username
 

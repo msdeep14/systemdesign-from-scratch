@@ -3,15 +3,22 @@ from django.db.models import Count
 
 
 def backfill_counts(apps, schema_editor):
+    db_alias = schema_editor.connection.alias
     Photo = apps.get_model("photos", "Photo")
     Like = apps.get_model("photos", "Like")
     Comment = apps.get_model("photos", "Comment")
 
     like_counts = dict(
-        Like.objects.values("photo_id").annotate(c=Count("id")).values_list("photo_id", "c")
+        Like.objects.using(db_alias)
+        .values("photo_id")
+        .annotate(c=Count("id"))
+        .values_list("photo_id", "c")
     )
     comment_counts = dict(
-        Comment.objects.values("photo_id").annotate(c=Count("id")).values_list("photo_id", "c")
+        Comment.objects.using(db_alias)
+        .values("photo_id")
+        .annotate(c=Count("id"))
+        .values_list("photo_id", "c")
     )
 
     # Use ID-based pagination instead of iterator(chunk_size=...).
@@ -26,16 +33,19 @@ def backfill_counts(apps, schema_editor):
     last_id = 0
     while True:
         batch_ids = list(
-            Photo.objects.filter(id__gt=last_id).order_by("id").values_list("id", flat=True)[:500]
+            Photo.objects.using(db_alias)
+            .filter(id__gt=last_id)
+            .order_by("id")
+            .values_list("id", flat=True)[:500]
         )
         if not batch_ids:
             break
-        batch = list(Photo.objects.filter(id__in=batch_ids))
+        batch = list(Photo.objects.using(db_alias).filter(id__in=batch_ids))
         for photo in batch:
             photo.likes_count = like_counts.get(photo.id, 0)
             photo.comments_count = comment_counts.get(photo.id, 0)
-        with transaction.atomic():
-            Photo.objects.bulk_update(batch, ["likes_count", "comments_count"])
+        with transaction.atomic(using=db_alias):
+            Photo.objects.using(db_alias).bulk_update(batch, ["likes_count", "comments_count"])
         last_id = batch_ids[-1]
 
 

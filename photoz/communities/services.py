@@ -97,17 +97,18 @@ def sync_user_community_membership(
 
 def get_accepted_community_ids(user) -> list[int]:
     """Return community IDs where user has an accepted membership (reverse index + legacy)."""
-    alias = get_user_community_shard_alias(user.id, for_write=False)
+    user_id = user.id if hasattr(user, "id") else int(user)
+    alias = get_user_community_shard_alias(user_id, for_write=False)
     ids = list(
         UserCommunityMembership.objects.using(alias)
-        .filter(user_id=user.id, status="accepted")
+        .filter(user_id=user_id, status="accepted")
         .values_list("community_id", flat=True)
     )
     if ids or _use_community_shard_reads():
         return ids
     return list(
         CommunityMembership.objects.using(get_default_db_alias(False))
-        .filter(user_id=user.id, status="accepted")
+        .filter(user_id=user_id, status="accepted")
         .values_list("community_id", flat=True)
     )
 
@@ -138,10 +139,11 @@ def get_membership_for_user(user_id: int, membership_id: int) -> CommunityMember
 
 def is_user_member_of_community(user, community_id: int) -> bool:
     """Check whether user is an accepted member of community_id on its owning shard."""
+    user_id = user.id if hasattr(user, "id") else int(user)
     alias = get_community_shard_alias(community_id, for_write=False)
     return (
         CommunityMembership.objects.using(alias)
-        .filter(community_id=community_id, user_id=user.id, status="accepted")
+        .filter(community_id=community_id, user_id=user_id, status="accepted")
         .exists()
     )
 

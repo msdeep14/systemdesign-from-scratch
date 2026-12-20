@@ -24,7 +24,7 @@ class ShardedAuthBackend(ModelBackend):
         if user_id is None or password is None:
             return super().authenticate(request, username=username, password=password, **kwargs)
         alias = self._alias_for_user_id(int(user_id))
-        user = UserModel.objects.using(alias).filter(pk=user_id).first()
+        user = UserModel.objects.using(alias).select_related("profile").filter(pk=user_id).first()
         if user and user.check_password(password) and self.user_can_authenticate(user):
             return user
         return None
@@ -33,5 +33,5 @@ class ShardedAuthBackend(ModelBackend):
         if user_id is None:
             return None
         alias = self._alias_for_user_id(int(user_id))
-        user = UserModel.objects.using(alias).filter(pk=user_id).first()
+        user = UserModel.objects.using(alias).select_related("profile").filter(pk=user_id).first()
         return user if user and self.user_can_authenticate(user) else None
