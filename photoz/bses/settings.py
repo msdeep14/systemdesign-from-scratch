@@ -185,9 +185,20 @@ for i, shard_entry in enumerate(shard_hosts):
 
 shard_replica_hosts_str = os.environ.get("DB_SHARD_REPLICA_HOSTS", "")
 shard_replica_hosts = [h.strip() for h in shard_replica_hosts_str.split(",") if h.strip()]
+_replica_counts: dict[int, int] = {}
 for i, replica_entry in enumerate(shard_replica_hosts):
-    replica_host, replica_port = _parse_shard_endpoint(replica_entry, shard_default_port)
-    DATABASES[f"shard_{i}_replica"] = {
+    if "=" in replica_entry:
+        idx_str, _, endpoint = replica_entry.partition("=")
+        shard_idx = int(idx_str.strip())
+    else:
+        shard_idx, endpoint = i, replica_entry
+    rep_idx = _replica_counts.get(shard_idx, 0)
+    _replica_counts[shard_idx] = rep_idx + 1
+    replica_alias = (
+        f"shard_{shard_idx}_replica" if rep_idx == 0 else f"shard_{shard_idx}_replica_{rep_idx}"
+    )
+    replica_host, replica_port = _parse_shard_endpoint(endpoint, shard_default_port)
+    DATABASES[replica_alias] = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "bses"),
         "USER": os.environ.get("POSTGRES_USER", "postgres"),

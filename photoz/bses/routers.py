@@ -7,6 +7,7 @@ from bses.db_router import (
     get_shard_alias_for_entity,
     get_shard_alias_for_key,
     has_shards_configured,
+    pick_shard_read_alias,
 )
 from bses.id_generator import is_legacy_id
 from bses.ryw_middleware import is_primary_forced
@@ -49,10 +50,7 @@ def _alias_for_read(alias: str) -> str:
     base = _base_shard_alias(alias)
     if is_primary_forced():
         return base
-    replica = f"{base}_replica"
-    if replica in settings.DATABASES:
-        return replica
-    return base
+    return pick_shard_read_alias(base)
 
 
 class PrimaryReplicaRouter:

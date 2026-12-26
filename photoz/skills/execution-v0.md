@@ -1550,3 +1550,22 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Errors: `10 / 31,273` (`0.03%` `http_500`, `0` `502`/`504`) vs `33.8–40.6%` `http_500` on single primary.
   - Per-shard `INSERT` stats (`31,273` total): `shard_0: 8,313 (2.01 ms avg)`, `shard_1: 7,558 (1.61 ms avg)`, `shard_2: 8,906 (1.15 ms avg)`, `shard_3: 6,496 (0.96 ms avg)`.
 - **Verification:** `83/83` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
+
+## Phase: Commit 9 — AWS Multi-Shard Terraform (`db_shard_count`) (Date: 2026-12-20, Commit: pending, Model: Antigravity)
+- **Analysis & Rationale:** Added opt-in horizontal PostgreSQL shard EC2 nodes (`db_shard_count = 0` default so existing non-sharded stacks stay unchanged; set `4` in `terraform.tfvars` for Chapter 07). Reused `local.db_sg_id` (already permits `5432` and `6432` from `app_sg` and `22` from `my_ip_cidr`) and `docker-compose-db.yml` (without replication slots on standalone shards).
+- **Actions Taken:**
+  - Updated `iaac/aws/terraform/variables.tf`: added `db_shard_count` (default `0`), `db_shard_instance_type` (default `"t3.small"`), and `db_shard_volume_size` (default `30`).
+  - Updated `iaac/aws/terraform/main.tf`: added `aws_instance.db_shard[count]` (enables `pg_stat_statements` and restarts `pgbouncer` after `pg_isready`), computed `local.db_shard_private_ips` / `local.db_shard_hosts`, and injected `DB_SHARD_HOSTS`, `SHARDING_WRITE_PRIMARY`, and `SHARDING_READ_SOURCE` into `app_node`'s `.env`.
+  - Updated `iaac/aws/terraform/outputs.tf`: added `db_shard_public_ips`, `db_shard_private_ips`, and `db_shard_hosts`.
+- **Verification:** `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`), `terraform fmt -check` passed.
+
+## Phase: Per-Shard Read Replicas (Terraform + Django Routing) (Date: 2026-12-25, Commit: edcfb7e, Model: Antigravity)
+- **Analysis & Rationale:** Added configurable streaming read replicas per PostgreSQL shard (`db_shard_replica_count`, default `0`) and updated Django's `DB_SHARD_REPLICA_HOSTS` parser and router so `0`, `1`, or multiple replicas per shard work cleanly without changing legacy positional configs.
+- **Actions Taken:**
+  - Updated `iaac/aws/terraform/variables.tf`: added `db_shard_replica_count` (default `0`) and `db_shard_replica_instance_type` (default `"t3.micro"`).
+  - Updated `iaac/aws/terraform/main.tf`: enabled replication setup + slots on `db_shard` when `db_shard_replica_count > 0`, added `aws_instance.db_shard_replica[db_shard_count * db_shard_replica_count]` (reusing `docker-compose-replica.yml` and `db_replica` SG), and injected `DB_SHARD_REPLICA_HOSTS` (`shard_idx=ip:6432,...`) into `app_node` `.env`.
+  - Updated `iaac/aws/terraform/outputs.tf`: added `db_shard_replica_public_ips` and `db_shard_replica_hosts`.
+  - Updated `photoz/bses/settings.py`: parses both legacy positional `host[:port]` and explicit `shard_idx=host[:port]` entries into `shard_{idx}_replica` / `shard_{idx}_replica_{n}`.
+  - Updated `photoz/bses/db_router.py` & `photoz/bses/routers.py`: added shared `pick_shard_read_alias()` selecting randomly across all replicas for a shard (respecting RYW fallback to primary).
+  - Added `test_multi_replica_per_shard_parsing_and_routing` to `photoz/tests/test_sharding_foundation.py`.
+- **Verification:** `terraform fmt -check` & `validate` passed; `12/12` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept. Note: `drift-analyzer` flagged git-history `co_change_coupling` (`bses/routers.py <-> bses/settings.py` and `communities/views.py <-> photos/views.py`); `.drift-baseline.json` left untouched.

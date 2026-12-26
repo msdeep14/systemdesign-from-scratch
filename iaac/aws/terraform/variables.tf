@@ -173,6 +173,36 @@ variable "db_replica_count" {
   default     = 1
 }
 
+variable "db_shard_count" {
+  description = "Number of horizontal PostgreSQL shard primary nodes (0 disables sharding; set 4 for Chapter 07)"
+  type        = number
+  default     = 0
+}
+
+variable "db_shard_instance_type" {
+  description = "EC2 instance type for each PostgreSQL shard primary node"
+  type        = string
+  default     = "t3.small"
+}
+
+variable "db_shard_volume_size" {
+  description = "EBS root volume size in GB for each PostgreSQL shard primary node"
+  type        = number
+  default     = 30
+}
+
+variable "db_shard_replica_count" {
+  description = "Number of streaming read replicas per PostgreSQL shard primary (0 disables shard replicas)"
+  type        = number
+  default     = 0
+}
+
+variable "db_shard_replica_instance_type" {
+  description = "EC2 instance type for each PostgreSQL shard read replica node"
+  type        = string
+  default     = "t3.micro"
+}
+
 variable "create_redis_node" {
   type        = bool
   default     = true

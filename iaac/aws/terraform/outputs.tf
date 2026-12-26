@@ -73,6 +73,31 @@ output "database_replica_public_ips" {
   description = "The public IP addresses of the Database Replicas."
 }
 
+output "db_shard_public_ips" {
+  value       = var.db_shard_count > 0 ? aws_instance.db_shard[*].public_ip : []
+  description = "Public IP addresses of the horizontal PostgreSQL shard primary nodes."
+}
+
+output "db_shard_private_ips" {
+  value       = local.db_shard_private_ips
+  description = "Private IP addresses of the horizontal PostgreSQL shard primary nodes."
+}
+
+output "db_shard_hosts" {
+  value       = local.db_shard_hosts != "" ? local.db_shard_hosts : "N/A"
+  description = "Comma-separated DB_SHARD_HOSTS connection string (PgBouncer port 6432) injected into App nodes."
+}
+
+output "db_shard_replica_public_ips" {
+  value       = var.db_shard_count > 0 && var.db_shard_replica_count > 0 ? aws_instance.db_shard_replica[*].public_ip : []
+  description = "Public IP addresses of the horizontal PostgreSQL shard read replica nodes."
+}
+
+output "db_shard_replica_hosts" {
+  value       = local.db_shard_replica_hosts != "" ? local.db_shard_replica_hosts : "N/A"
+  description = "Comma-separated shard_idx=ip:6432 DB_SHARD_REPLICA_HOSTS injected into App nodes."
+}
+
 data "aws_instances" "app_nodes" {
   filter {
     name   = "tag:aws:autoscaling:groupName"

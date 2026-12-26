@@ -158,6 +158,148 @@ EOF
   tags = { Name = "photoz-db-node${local.env_suffix}" }
 }
 
+resource "aws_instance" "db_shard" {
+  count                  = var.db_shard_count
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.db_shard_instance_type
+  subnet_id              = local.subnet_ids[count.index % length(local.subnet_ids)]
+  key_name               = var.db_key_name
+  vpc_security_group_ids = [local.db_sg_id]
+  iam_instance_profile   = local.iam_instance_profile
+
+  root_block_device {
+    volume_size           = var.db_shard_volume_size
+    volume_type           = "gp3"
+    delete_on_termination = true
+  }
+
+  lifecycle {
+    ignore_changes = [key_name]
+  }
+  user_data_replace_on_change = true
+
+  user_data = <<-EOF
+#!/bin/bash
+set -e
+sudo apt-get update && sudo apt-get install -y git awscli postgresql-client
+aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
+if [ -f /tmp/secrets.env ]; then
+  source /tmp/secrets.env
+fi
+
+if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
+  git clone https://$${GITHUB_TOKEN}@github.com/msdeep14/systemdesign-from-scratch.git /home/ubuntu/systemdesign-from-scratch
+else
+  git clone ${local.repo_url} /home/ubuntu/systemdesign-from-scratch
+fi
+chown -R ubuntu:ubuntu /home/ubuntu/systemdesign-from-scratch
+cd /home/ubuntu/systemdesign-from-scratch/photoz
+
+chmod +x configure_dependencies.sh
+sudo ./configure_dependencies.sh
+
+LOCAL_IP=$(hostname -I | awk '{print $1}')
+cat <<-ENV > .env
+POSTGRES_DB=bses
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+USE_S3=True
+AWS_STORAGE_BUCKET_NAME=${local.s3_bucket_name}
+AWS_S3_REGION_NAME=${var.aws_region}
+SECRET_KEY=$SECRET_KEY
+POSTGRES_HOST=127.0.0.1
+NODE_IP=$LOCAL_IP
+SHARD_INDEX=${count.index}
+ENV
+
+docker compose -f docker-compose-db.yml up -d
+
+until pg_isready -h 127.0.0.1 -U postgres; do
+  echo "Waiting for shard_${count.index} postgres to start..."
+  sleep 2
+done
+
+# Ensure pg_stat_statements is enabled on shard DBs and clear cached PgBouncer auth state
+docker compose -f docker-compose-db.yml exec -T db psql -U postgres -d bses -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" || true
+
+if [ "${var.db_shard_replica_count}" -gt 0 ]; then
+  docker exec -i photoz-db-1 bash < ./postgres-init/02-setup-replication.sh
+  docker compose -f docker-compose-db.yml restart db
+  until pg_isready -h 127.0.0.1 -U postgres; do
+    echo "Waiting for shard_${count.index} postgres to restart..."
+    sleep 2
+  done
+  REPLICA_COUNT=${var.db_shard_replica_count} bash ./postgres-init/03-create-replication-slots.sh
+fi
+
+docker compose -f docker-compose-db.yml restart pgbouncer
+EOF
+
+  tags = { Name = "photoz-db-shard-${count.index}${local.env_suffix}" }
+}
+
+resource "aws_instance" "db_shard_replica" {
+  count                  = var.db_shard_count * var.db_shard_replica_count
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.db_shard_replica_instance_type
+  subnet_id              = local.subnet_ids[count.index % length(local.subnet_ids)]
+  key_name               = var.db_key_name
+  vpc_security_group_ids = [aws_security_group.db_replica[0].id]
+  iam_instance_profile   = local.iam_instance_profile
+
+  root_block_device {
+    volume_size           = var.db_shard_volume_size
+    volume_type           = "gp3"
+    delete_on_termination = true
+  }
+
+  lifecycle {
+    ignore_changes = [key_name]
+  }
+  user_data_replace_on_change = true
+
+  user_data = <<-EOF
+#!/bin/bash
+set -e
+sudo apt-get update && sudo apt-get install -y git awscli
+aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
+if [ -f /tmp/secrets.env ]; then
+  source /tmp/secrets.env
+fi
+
+if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
+  git clone https://$${GITHUB_TOKEN}@github.com/msdeep14/systemdesign-from-scratch.git /home/ubuntu/systemdesign-from-scratch
+else
+  git clone ${local.repo_url} /home/ubuntu/systemdesign-from-scratch
+fi
+chown -R ubuntu:ubuntu /home/ubuntu/systemdesign-from-scratch
+cd /home/ubuntu/systemdesign-from-scratch/photoz
+
+chmod +x configure_dependencies.sh
+sudo ./configure_dependencies.sh
+
+LOCAL_IP=$(hostname -I | awk '{print $1}')
+cat <<-ENV > .env
+POSTGRES_DB=bses
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+USE_S3=True
+AWS_STORAGE_BUCKET_NAME=${local.s3_bucket_name}
+AWS_S3_REGION_NAME=${var.aws_region}
+AWS_REGION=${var.aws_region}
+DEBUG_MODE=False
+SECRET_KEY=$SECRET_KEY
+PRIMARY_DB_HOST=${aws_instance.db_shard[floor(count.index / var.db_shard_replica_count)].private_ip}
+REPLICA_SLOT_NAME=replica_${(count.index % var.db_shard_replica_count) + 1}
+NODE_IP=$LOCAL_IP
+ENV
+
+docker compose -f docker-compose-replica.yml up -d
+EOF
+
+  tags = { Name = "photoz-db-shard-${floor(count.index / var.db_shard_replica_count)}-replica-${(count.index % var.db_shard_replica_count) + 1}${local.env_suffix}" }
+}
+
 resource "aws_instance" "db_replica" {
   count                  = var.db_replica_count
   ami                    = data.aws_ami.ubuntu.id
@@ -451,6 +593,12 @@ locals {
   redis_feeds_replica_ips = var.create_redis_feeds_node ? aws_instance.redis_feeds_replica[*].private_ip : []
   redis_sentinel_ips      = var.create_redis_sentinel_node ? aws_instance.redis_sentinel_node[*].private_ip : []
   redis_sentinels         = join(",", [for ip in local.redis_sentinel_ips : "${ip}:26379"])
+  db_shard_private_ips    = var.db_shard_count > 0 ? aws_instance.db_shard[*].private_ip : []
+  db_shard_hosts          = join(",", [for ip in local.db_shard_private_ips : "${ip}:6432"])
+  db_shard_replica_hosts = var.db_shard_count > 0 && var.db_shard_replica_count > 0 ? join(",", [
+    for idx, inst in aws_instance.db_shard_replica :
+    "${floor(idx / var.db_shard_replica_count)}=${inst.private_ip}:6432"
+  ]) : ""
 }
 
 resource "aws_launch_template" "app_node" {
@@ -503,6 +651,10 @@ SECRET_KEY=$SECRET_KEY
 POSTGRES_HOST=${var.create_db_node ? aws_instance.db_node[0].private_ip : var.existing_db_private_ip}
 REPLICA_DB_HOSTS=${var.db_replica_count > 0 ? join(",", aws_instance.db_replica[*].private_ip) : ""}
 REPLICA_DB_PORT=6432
+DB_SHARD_HOSTS=${local.db_shard_hosts}
+DB_SHARD_REPLICA_HOSTS=${local.db_shard_replica_hosts}
+SHARDING_WRITE_PRIMARY=${var.db_shard_count > 0 ? "shards" : "default"}
+SHARDING_READ_SOURCE=${var.db_shard_count > 0 ? "shards" : "default"}
 ENV_SUFFIX=${local.env_suffix}
 CONSUL_RETRY_JOIN=${local.consul_auto_join}
 NODE_IP=$LOCAL_IP

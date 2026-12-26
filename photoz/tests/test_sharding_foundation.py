@@ -221,3 +221,26 @@ class DbRouterAndSettingsTests(SimpleTestCase):
                 self.assertEqual(len(reloaded.LOGICAL_SHARD_MAP), db_router.LOGICAL_SHARD_COUNT)
             finally:
                 importlib.reload(bses_settings)
+
+    def test_multi_replica_per_shard_parsing_and_routing(self):
+        with patch.dict(
+            os.environ,
+            {
+                "DB_SHARD_HOSTS": "10.0.1.10:6432,10.0.1.11:6432",
+                "DB_SHARD_REPLICA_HOSTS": "0=10.0.1.20:6432,0=10.0.1.21:6432,1=10.0.1.22:6432",
+            },
+            clear=False,
+        ):
+            reloaded = importlib.reload(bses_settings)
+            try:
+                self.assertEqual(reloaded.DATABASES["shard_0_replica"]["HOST"], "10.0.1.20")
+                self.assertEqual(reloaded.DATABASES["shard_0_replica_1"]["HOST"], "10.0.1.21")
+                self.assertEqual(reloaded.DATABASES["shard_1_replica"]["HOST"], "10.0.1.22")
+                with patch.dict(settings.DATABASES, reloaded.DATABASES, clear=True):
+                    self.assertIn(
+                        db_router.pick_shard_read_alias("shard_0"),
+                        {"shard_0_replica", "shard_0_replica_1"},
+                    )
+                    self.assertEqual(db_router.pick_shard_read_alias("shard_1"), "shard_1_replica")
+            finally:
+                importlib.reload(bses_settings)

@@ -76,6 +76,17 @@ def get_default_db_alias(for_write: bool = False) -> str:
     return _pick_default_read_alias(for_write=for_write)
 
 
+def pick_shard_read_alias(primary_alias: str) -> str:
+    """Choose a replica alias for primary_alias (supports 1 or many replicas per shard)."""
+    prefix = f"{primary_alias}_replica"
+    replicas = [
+        alias for alias in settings.DATABASES if alias == prefix or alias.startswith(f"{prefix}_")
+    ]
+    if replicas:
+        return random.choice(replicas)
+    return primary_alias
+
+
 def get_active_shard_aliases(for_write: bool = False) -> list[str]:
     """Return configured physical shard primary (or replica) aliases respecting RYW."""
     if not has_shards_configured():
@@ -85,8 +96,7 @@ def get_active_shard_aliases(for_write: bool = False) -> list[str]:
         if for_write or is_primary_forced():
             aliases.append(primary)
         else:
-            replica = f"{primary}_replica"
-            aliases.append(replica if replica in settings.DATABASES else primary)
+            aliases.append(pick_shard_read_alias(primary))
     return aliases
 
 
@@ -101,10 +111,7 @@ def get_shard_alias(logical_shard: int, for_write: bool = True) -> str:
     if for_write or is_primary_forced():
         return primary_alias
 
-    replica_alias = f"shard_{phys}_replica"
-    if replica_alias in settings.DATABASES:
-        return replica_alias
-    return primary_alias
+    return pick_shard_read_alias(primary_alias)
 
 
 def get_shard_alias_for_key(key: str | int, for_write: bool = True) -> str:

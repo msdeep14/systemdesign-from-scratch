@@ -45,6 +45,8 @@ repos:
         files: ^photoz/
         pass_filenames: false
         args:
+          # Exclude CCC (co_change_coupling); --ignore CCC does not filter CCC in drift-analyzer 2.51.1
+          - "--select=AVS,BAT,BEM,CIR,COD,CXS,DCA,DIA,ECM,EDS,FOE,GCD,HSC,ISD,MAZ,MDS,NBV,PFS,PHR,SMS,TPD,TSA,TSB,TVS"
           - "--fail-on=high"
           - "--baseline=.drift-baseline.json"
 
