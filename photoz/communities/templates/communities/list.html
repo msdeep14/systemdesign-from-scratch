@@ -13,7 +13,7 @@
                 <h3 class="mb-2">{{ community.name }}</h3>
                 <p class="text-muted mb-4" style="flex: 1;">{{ community.description|truncatewords:20 }}</p>
                 <div class="d-flex justify-between align-center">
-                    <span class="text-muted" style="font-size: 0.875rem;"><i class="fas fa-users"></i> {{ community.memberships.count }} members</span>
+                    <span class="text-muted" style="font-size: 0.875rem;"><i class="fas fa-users"></i> {{ community.member_count }} members</span>
                     <a href="{% url 'community_detail' community.id %}" class="btn btn-outline btn-sm">View</a>
                 </div>
             </div>

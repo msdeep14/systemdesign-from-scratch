@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import F
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -45,9 +45,13 @@ logger = logging.getLogger("bses")
 
 @login_required
 def upload_photo(request):
-    community_id = request.GET.get("community")
+    raw_community_id = request.GET.get("community")
     community = None
-    if community_id:
+    if raw_community_id:
+        try:
+            community_id = int(raw_community_id)
+        except (TypeError, ValueError) as err:
+            raise Http404("Invalid community ID") from err
         community = get_community_by_id(community_id)
         if not is_user_member_of_community(request.user, community.id):
             messages.error(request, "You must be a member to upload to this community.")

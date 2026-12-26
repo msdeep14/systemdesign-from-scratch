@@ -46,4 +46,9 @@ ignore_imports =
     newsfeed.services -> stories.services
     stories.forms -> photos.utils
     users.views -> photos.services
+    users.views -> newsfeed.services
+    users.management.commands.run_user_deletions_consumer -> communities.models
+    users.management.commands.run_user_deletions_consumer -> notifications.models
+    users.management.commands.run_user_deletions_consumer -> photos.models
+    users.management.commands.run_user_deletions_consumer -> stories.models
     communities.views -> photos.services

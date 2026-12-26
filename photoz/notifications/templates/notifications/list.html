@@ -40,7 +40,7 @@
                             <input type="hidden" name="action" value="reject">
                             <button type="submit" class="btn btn-outline btn-sm">Reject</button>
                         </form>
-                    {% elif notification.type == 'photo_like' or notification.type == 'photo_comment' %}
+                    {% elif notification.type == 'photo_like' or notification.type == 'photo_comment' or notification.type == 'photo_tag' %}
                         {% if notification.photo %}
                             <a href="{% url 'photo_detail' notification.photo.id %}" class="btn btn-outline btn-sm">View Photo</a>
                         {% endif %}

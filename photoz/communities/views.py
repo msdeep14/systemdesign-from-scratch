@@ -13,6 +13,7 @@ from communities.services import (
     get_accepted_community_ids,
     get_communities_by_ids,
     get_community_by_id,
+    get_community_member_counts,
     get_community_photo_ids,
     get_community_shard_alias,
     get_membership_for_user,
@@ -29,6 +30,9 @@ logger = logging.getLogger("bses")
 def list_communities(request):
     community_ids = get_accepted_community_ids(request.user)
     communities = list(get_communities_by_ids(community_ids).values())
+    counts = get_community_member_counts([c.id for c in communities])
+    for community in communities:
+        community.member_count = counts.get(community.id, 0)
     return render(request, "communities/list.html", {"communities": communities})
 
 
@@ -86,14 +90,21 @@ def community_detail(request, id):
         messages.error(request, "You are not a member of this community.")
         return redirect("list_communities")
 
-    members = list(
+    raw_members = list(
         CommunityMembership.objects.using(alias).filter(
             community_id=community.id, status="accepted"
         )
     )
-    users_by_id = get_users_with_profiles_by_ids([m.user_id for m in members])
-    for member in members:
-        member.user = users_by_id.get(member.user_id)
+    users_by_id = get_users_with_profiles_by_ids(
+        [m.user_id for m in raw_members] + [community.creator_id]
+    )
+    members = []
+    for member in raw_members:
+        member_user = users_by_id.get(member.user_id)
+        if member_user is not None:
+            member.user = member_user
+            members.append(member)
+    creator = users_by_id.get(community.creator_id)
 
     photo_ids = get_community_photo_ids(community.id)
     photos = get_photos_by_ids(photo_ids) if photo_ids else get_community_photos(community.id)
@@ -101,7 +112,7 @@ def community_detail(request, id):
     return render(
         request,
         "communities/detail.html",
-        {"community": community, "members": members, "photos": photos},
+        {"community": community, "creator": creator, "members": members, "photos": photos},
     )
 
 

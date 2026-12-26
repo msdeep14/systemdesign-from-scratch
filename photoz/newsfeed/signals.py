@@ -1,6 +1,5 @@
 """Signal handlers for newsfeed invalidation and events."""
 
-from django.core.cache import cache
 from django.dispatch import receiver
 
 from bses.kafka import publish_kafka_event
@@ -32,4 +31,4 @@ def _handle_photo_deleted(sender, user, **kwargs):
 
 @receiver(invitation_accepted)
 def _handle_invitation_accepted(sender, user, **kwargs):
-    cache.delete(f"feed:{user.id}")
+    invalidate_feed_cache(user.id)

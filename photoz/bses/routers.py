@@ -24,14 +24,14 @@ _MODEL_SHARD_RULES: dict[str, tuple[str | None, str | None]] = {
     "stories.story": ("id", "user_id"),
     "notifications.notification": (None, "recipient_id"),
     "auth.user": ("id", "id"),
-    "users.userprofile": (None, "user_id"),
+    "users.userprofile": ("user_id", None),
     "users.usernamelookup": (None, "username_display"),
     "users.follow": (None, "follower_id"),
     "users.followbyfollowing": (None, "following_id"),
     "communities.community": ("id", None),
-    "communities.communitymembership": (None, "community_id"),
+    "communities.communitymembership": ("community_id", None),
     "communities.usercommunitymembership": (None, "user_id"),
-    "communities.communityphotofeed": (None, "community_id"),
+    "communities.communityphotofeed": ("community_id", None),
 }
 
 
@@ -43,7 +43,7 @@ def _get_replica_aliases() -> list[str]:
 
 
 def _base_shard_alias(alias: str) -> str:
-    return alias.removesuffix("_replica")
+    return alias.split("_replica", 1)[0]
 
 
 def _alias_for_read(alias: str) -> str:
@@ -116,7 +116,7 @@ class ShardedRouter:
         entity_attr, key_attr = _MODEL_SHARD_RULES.get(target_label, (None, None))
         if entity_attr:
             entity_val = getattr(instance, entity_attr, None)
-            if entity_val is not None and not is_legacy_id(entity_val):
+            if entity_val is not None:
                 return get_shard_alias_for_entity(entity_val, for_write=for_write)
         if key_attr:
             key_val = getattr(instance, key_attr, None)

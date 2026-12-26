@@ -4,18 +4,19 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
-from django.core.cache import cache
+from django.db import connections, transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from bses.db_router import generate_random_entity_id
+from bses.id_generator import is_legacy_id
 from bses.kafka import publish_kafka_event
+from newsfeed.services import invalidate_feed_cache
 from photos.services import get_user_public_photos
 from users.forms import UserProfileEditForm, UserRegistrationForm
 from users.models import Follow, UserProfile
 from users.services import (
-    decrement_follower_count_redis,
     delete_reverse_follow,
     get_follow_shard_alias,
     get_follower_count,
@@ -152,10 +153,12 @@ def edit_profile_view(request, username):
     if request.method == "POST":
         form = UserProfileEditForm(request.POST, request.FILES, instance=profile)
         if form.is_valid():
-            form.save()
+            user_alias = get_user_shard_alias(request.user.id, for_write=True)
+            updated_profile = form.save(commit=False)
+            updated_profile.save(using=user_alias)
             request.user.first_name = form.cleaned_data.get("first_name")
             request.user.last_name = form.cleaned_data.get("last_name")
-            request.user.save(using=get_user_shard_alias(request.user.id, for_write=True))
+            request.user.save(using=user_alias)
             logger.info("Profile updated successfully: %s", username)
             messages.success(request, "Profile updated successfully.")
             return redirect("profile", username=username)
@@ -182,20 +185,33 @@ def delete_account_view(request, username):
         return redirect("profile", username=username)
 
     user = request.user
-    logger.info("Account deleted: %s", username)
-    logout(request)
+    user_alias = get_user_shard_alias(user.id, for_write=True)
     follower_ids = get_follower_ids_by_user_id(user.id)
-    for f_id in follower_ids:
-        cache.delete(f"feed:{f_id}")
-    cache.delete(f"feed:{user.id}")
 
+    if is_legacy_id(user.id):
+        user.delete(using=user_alias)
+    else:
+        user_model = get_user_model()
+        with transaction.atomic(using=user_alias):
+            UserProfile.objects.using(user_alias).filter(user_id=user.id).delete()
+            user_model.groups.through.objects.using(user_alias).filter(user_id=user.id).delete()
+            user_model.user_permissions.through.objects.using(user_alias).filter(
+                user_id=user.id
+            ).delete()
+            with connections[user_alias].cursor() as cursor:
+                cursor.execute("DELETE FROM auth_user WHERE id = %s", [user.id])
+
+    for f_id in follower_ids:
+        invalidate_feed_cache(f_id)
+    invalidate_feed_cache(user.id)
     release_username(username)
     publish_kafka_event(
         "user_deletions",
         {"user_id": user.id, "username_display": username},
         key=str(user.id),
     )
-    user.delete(using=get_user_shard_alias(user.id, for_write=True))
+    logout(request)
+    logger.info("Account deleted: %s", username)
     messages.success(request, "Your account has been deleted.")
     return redirect("login")
 
@@ -221,7 +237,6 @@ def toggle_follow_view(request, username):
     if follow_obj:
         follow_obj.delete(using=follow_alias)
         delete_reverse_follow(request.user.id, target_user.id)
-        decrement_follower_count_redis(target_user.id)
         is_following = False
         logger.info("User %s unfollowed %s", request.user.username, target_user.username)
     else:
@@ -234,7 +249,7 @@ def toggle_follow_view(request, username):
         is_following = True
         logger.info("User %s followed %s", request.user.username, target_user.username)
 
-    cache.delete(f"feed:{request.user.id}")
+    invalidate_feed_cache(request.user.id)
 
     followers_count = get_follower_count(target_user.id, profile.follower_count)
 

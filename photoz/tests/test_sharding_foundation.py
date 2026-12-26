@@ -10,10 +10,12 @@ from django.test import SimpleTestCase, override_settings
 
 from bses import db_router, id_generator
 from bses import settings as bses_settings
-from bses.routers import ShardedRouter
+from bses.routers import ShardedRouter, _base_shard_alias
 from bses.ryw_middleware import get_force_primary_until, is_primary_forced, set_force_primary_until
+from communities.models import CommunityMembership, CommunityPhotoFeed
 from notifications.models import Notification
 from photos.models import Comment, Photo
+from users.models import UserProfile
 
 
 class SnowflakeIdGeneratorTests(SimpleTestCase):
@@ -275,3 +277,38 @@ class DbRouterAndSettingsTests(SimpleTestCase):
                     )
             finally:
                 importlib.reload(bses_settings)
+
+    def test_entity_shard_rules_and_multi_replica_base_alias(self):
+        self.assertEqual(_base_shard_alias("shard_0_replica"), "shard_0")
+        self.assertEqual(_base_shard_alias("shard_0_replica_1"), "shard_0")
+        self.assertEqual(_base_shard_alias("shard_2"), "shard_2")
+
+        dbs = self._mock_sharded_databases()
+        shard_map = db_router.build_logical_shard_map(4)
+        router = ShardedRouter()
+        user_id = db_router.generate_random_entity_id()
+        comm_id = db_router.generate_random_entity_id()
+        with (
+            patch.dict(settings.DATABASES, dbs, clear=True),
+            override_settings(LOGICAL_SHARD_MAP=shard_map),
+        ):
+            self.assertEqual(
+                router.db_for_write(UserProfile, instance=UserProfile(user_id=user_id)),
+                db_router.get_shard_alias_for_entity(user_id, for_write=True),
+            )
+            self.assertEqual(
+                router.db_for_write(UserProfile, instance=UserProfile(user_id=42)),
+                "default",
+            )
+            self.assertEqual(
+                router.db_for_write(
+                    CommunityMembership, instance=CommunityMembership(community_id=comm_id)
+                ),
+                db_router.get_shard_alias_for_entity(comm_id, for_write=True),
+            )
+            self.assertEqual(
+                router.db_for_write(
+                    CommunityPhotoFeed, instance=CommunityPhotoFeed(community_id=comm_id)
+                ),
+                db_router.get_shard_alias_for_entity(comm_id, for_write=True),
+            )

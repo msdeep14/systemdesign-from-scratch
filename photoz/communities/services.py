@@ -2,6 +2,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 from django.conf import settings
+from django.db.models import Count
 from django.http import Http404
 from django.utils import timezone
 
@@ -164,6 +165,40 @@ def remove_community_photo(community_id: int, photo_id: int) -> None:
     CommunityPhotoFeed.objects.using(alias).filter(
         community_id=community_id, photo_id=photo_id
     ).delete()
+
+
+def get_community_member_counts(community_ids: Iterable[int]) -> dict[int, int]:
+    """Return {community_id: accepted member count} grouped per community shard."""
+    ids = [cid for cid in set(community_ids) if cid is not None]
+    if not ids:
+        return {}
+    if not _use_community_shard_reads():
+        alias = get_default_db_alias(for_write=False)
+        rows = (
+            CommunityMembership.objects.using(alias)
+            .filter(community_id__in=ids, status="accepted")
+            .values("community_id")
+            .annotate(total=Count("id"))
+        )
+        return {row["community_id"]: row["total"] for row in rows}
+
+    grouped: dict[str, list[int]] = defaultdict(list)
+    for cid in ids:
+        grouped[get_community_shard_alias(cid, for_write=False)].append(cid)
+
+    def _query_shard(alias: str, shard_cids: list[int]) -> list[tuple[int, int]]:
+        rows = (
+            CommunityMembership.objects.using(alias)
+            .filter(community_id__in=shard_cids, status="accepted")
+            .values("community_id")
+            .annotate(total=Count("id"))
+        )
+        return [(row["community_id"], row["total"]) for row in rows]
+
+    tasks = [(_query_shard, (alias, shard_cids), {}) for alias, shard_cids in grouped.items()]
+    return {
+        cid: total for batch in run_in_shard_threads(tasks, max_workers=4) for cid, total in batch
+    }
 
 
 def get_community_photo_ids(community_id: int, limit: int = 100) -> list[int]:

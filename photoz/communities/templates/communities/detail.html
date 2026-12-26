@@ -6,7 +6,7 @@
         <div class="d-flex justify-between align-center mb-4" style="flex-wrap: wrap; gap: 1rem;">
             <div>
                 <h1 style="margin-bottom: 0.5rem;">{{ community.name }}</h1>
-                <p class="text-muted">Created by <a href="{% url 'profile' community.creator.profile.username_display %}" style="color: inherit;">{{ community.creator.profile.username_display }}</a> on {{ community.created_at|date }}</p>
+                <p class="text-muted">Created by {% if creator %}<a href="{% url 'profile' creator.profile.username_display %}" style="color: inherit;">{{ creator.profile.username_display }}</a>{% else %}Deleted user{% endif %} on {{ community.created_at|date }}</p>
             </div>
             <div class="d-flex gap-2">
                 <a href="{% url 'upload_photo' %}?community={{ community.id }}" class="btn btn-primary"><i class="fas fa-upload"></i> Upload Photo</a>
@@ -34,7 +34,7 @@
             </div>
             
             <div style="flex: 1; min-width: 250px;">
-                <h3 class="mb-4">Members ({{ members.count }})</h3>
+                <h3 class="mb-4">Members ({{ members|length }})</h3>
                 
                 <div class="card mb-4" style="padding: 1rem;">
                     <form action="{% url 'invite_member' community.id %}" method="post" class="d-flex gap-2">
