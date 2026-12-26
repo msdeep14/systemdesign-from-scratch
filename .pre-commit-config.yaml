@@ -56,3 +56,10 @@ repos:
         language: system
         files: ^photoz/architecture/.*\.json$
         pass_filenames: false
+
+      - id: sharding-guards
+        name: sharding-guards
+        entry: python3 photoz/scripts/check_sharding_guards.py
+        language: system
+        files: ^photoz/(bses|users|photos|stories|communities|notifications|newsfeed|postgres-init)/
+        pass_filenames: false

@@ -160,6 +160,7 @@ def _parse_shard_endpoint(entry: str, default_port: str) -> tuple[str, str]:
     return endpoint_host, port or default_port
 
 
+isolate_test_shards = os.environ.get("TEST_ISOLATED_SHARDS") == "1"
 shard_hosts_str = os.environ.get("DB_SHARD_HOSTS", "")
 shard_default_port = os.environ.get("SHARD_DB_PORT", "6432")
 shard_hosts = [h.strip() for h in shard_hosts_str.split(",") if h.strip()]
@@ -174,7 +175,7 @@ for i, shard_entry in enumerate(shard_hosts):
     shard_host, shard_port = _parse_shard_endpoint(endpoint, shard_default_port)
     shard_alias = f"shard_{shard_idx}"
     shard_node_names.append(shard_alias)
-    DATABASES[shard_alias] = {
+    shard_db_cfg: dict[str, object] = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "bses"),
         "USER": os.environ.get("POSTGRES_USER", "postgres"),
@@ -185,10 +186,13 @@ for i, shard_entry in enumerate(shard_hosts):
         "OPTIONS": {
             "sslmode": "disable",
         },
-        "TEST": {
-            "MIRROR": "default",
-        },
+        "TEST": (
+            {"NAME": f"test_{os.environ.get('POSTGRES_DB', 'bses')}_shard_{shard_idx}"}
+            if isolate_test_shards
+            else {"MIRROR": "default"}
+        ),
     }
+    DATABASES[shard_alias] = shard_db_cfg
 
 shard_replica_hosts_str = os.environ.get("DB_SHARD_REPLICA_HOSTS", "")
 shard_replica_hosts = [h.strip() for h in shard_replica_hosts_str.split(",") if h.strip()]
@@ -217,7 +221,7 @@ for i, replica_entry in enumerate(shard_replica_hosts):
             "sslmode": "disable",
         },
         "TEST": {
-            "MIRROR": "default",
+            "MIRROR": f"shard_{shard_idx}" if isolate_test_shards else "default",
         },
     }
 

@@ -312,3 +312,43 @@ class DbRouterAndSettingsTests(SimpleTestCase):
                 ),
                 db_router.get_shard_alias_for_entity(comm_id, for_write=True),
             )
+
+    def test_isolated_test_shards_disables_default_mirror(self):
+        with patch.dict(
+            os.environ,
+            {
+                "TEST_ISOLATED_SHARDS": "1",
+                "DB_SHARD_HOSTS": "0=10.0.1.10:6432,1=10.0.1.11:6432",
+                "DB_SHARD_REPLICA_HOSTS": "0=10.0.1.20:6432",
+            },
+            clear=False,
+        ):
+            reloaded = importlib.reload(bses_settings)
+            try:
+                self.assertEqual(reloaded.DATABASES["shard_0"]["TEST"]["NAME"], "test_bses_shard_0")
+                self.assertEqual(reloaded.DATABASES["shard_1"]["TEST"]["NAME"], "test_bses_shard_1")
+                self.assertEqual(reloaded.DATABASES["shard_0_replica"]["TEST"]["MIRROR"], "shard_0")
+            finally:
+                importlib.reload(bses_settings)
+
+    def test_migration_dependencies_are_shard_safe_and_ordered(self):
+        loader = importlib.import_module("django.db.migrations.loader").MigrationLoader(
+            None, ignore_no_migrations=True
+        )
+        users_plan = loader.graph.forwards_plan(
+            ("users", "0004_usernamelookup_alter_follow_follower_and_more")
+        )
+        pos = {node: idx for idx, node in enumerate(users_plan)}
+        self.assertLess(
+            pos[("photos", "0004_enable_pg_trgm")],
+            pos[("users", "0002_userprofile_userprofile_trgm_idx")],
+        )
+        self.assertLess(
+            pos[("notifications", "0004_alter_notification_membership_and_more")],
+            pos[("stories", "0004_partition_stories_by_day")],
+        )
+        self.assertLess(
+            pos[("stories", "0004_partition_stories_by_day")],
+            pos[("users", "0004_usernamelookup_alter_follow_follower_and_more")],
+        )
+        self.assertFalse(any(app == "admin" for app, _ in users_plan))
