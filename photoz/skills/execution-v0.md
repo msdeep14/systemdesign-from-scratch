@@ -1579,8 +1579,14 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Added `test_stable_node_ids_and_replica_alias_filtering` in `photoz/tests/test_sharding_foundation.py`.
 - **Verification:** `13/13` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` passed (threshold `high`, `.drift-baseline.json` untouched).
 
-## Phase: Automated Migrations in `db_node` and `db_shard` `user_data` (Date: 2026-12-26, Commit: pending, Model: Gemini Helium Medium)
+## Phase: Automated Migrations in `db_node` and `db_shard` `user_data` (Date: 2026-12-26, Commit: 871203a8d6eeba933eada5b6db075a26f9f297c9, Model: Gemini Helium Medium)
 - **Analysis & Rationale:** Running `migrate` only when `seed_database = true` caused `UndefinedTable: relation "users_usernamelookup" does not exist` on AWS login. Moving migrations into `app_node` ASG `user_data` would race across 6 booting App nodes, so each DB node runs `migrate` once against its own local `127.0.0.1:5432` via a one-shot `photoz-migrator` Docker container (bypassing PgBouncer).
 - **Actions Taken:**
   - Updated `iaac/aws/terraform/main.tf`: added one-shot `docker build -t photoz-migrator . && docker run --rm --network host ... python manage.py migrate --database=...` to both `aws_instance.db_node` (`default`) and `aws_instance.db_shard[count]` (`shard_${count.index}`, using stable `DB_SHARD_HOSTS="${count.index}=127.0.0.1:5432"`).
 - **Verification:** `terraform fmt -check` & `terraform validate` passed (`Success! The configuration is valid.`).
+
+## Phase: Fix Idempotent Replication Setup Script (Date: 2026-12-26, Commit: pending, Model: Gemini Helium)
+- **Analysis & Rationale:** Confirmed via `cloud-init-output.log` on `photoz-db-shard-0` (`ip-10-0-0-17`) that `02-setup-replication.sh` (mode `100755`) already ran during `postgres:15` `/docker-entrypoint-initdb.d`, so `db_shard`'s second invocation at `iaac/aws/terraform/main.tf:233` failed with `ERROR: role "replicator" already exists`. Under `set -e`, `user_data` aborted before `03-create-replication-slots.sh`, `pgbouncer` restart, and `photoz-migrator python manage.py migrate`.
+- **Actions Taken:**
+  - Updated `photoz/postgres-init/02-setup-replication.sh`: guarded `postgresql.conf` and `pg_hba.conf` appends with `grep -qxF` and wrapped `CREATE USER replicator` in an `IF NOT EXISTS` `DO $$ ... $$` block.
+- **Verification:** `bash -n` passed; mock `PGDATA` + `psql` double-run confirmed idempotent `postgresql.conf`/`pg_hba.conf` appends and valid `DO $$ ... $$` SQL.
