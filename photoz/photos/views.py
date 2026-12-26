@@ -124,9 +124,11 @@ def photo_detail(request, id):
     hydrate_photos_metadata([photo])
     has_liked = is_photo_liked_by_user(photo.id, request.user.id)
     comments = hydrate_comments_metadata(
-        list(photo.comments.using(db_alias).order_by("created_at"))
+        list(Comment.objects.using(db_alias).filter(photo_id=photo.id).order_by("created_at"))
     )
-    tagged_users = hydrate_photo_tags_users(list(photo.tags.using(db_alias)))
+    tagged_users = hydrate_photo_tags_users(
+        list(PhotoTag.objects.using(db_alias).filter(photo_id=photo.id))
+    )
 
     return render(
         request,

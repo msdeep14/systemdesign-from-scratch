@@ -154,6 +154,18 @@ class IsolatedMultiDbShardingTests(TransactionTestCase):
                 Photo.objects.using(db_router.get_shard_alias_for_key(uid_a)).first().id
             )
             photo = Photo.objects.using(photo_alias).first()
+            self.assertContains(
+                self.client.get(reverse("photo_detail", kwargs={"id": photo.id})), "#hello"
+            )
+            self.assertEqual(
+                self.client.post(
+                    reverse("add_comment", kwargs={"id": photo.id}), {"text": "nice shot"}
+                ).status_code,
+                200,
+            )
+            self.assertContains(
+                self.client.get(reverse("photo_detail", kwargs={"id": photo.id})), "nice shot"
+            )
             bulk_record_follows([(uid_b, uid_a), (self.legacy_user.id, uid_a)])
             bulk_record_likes([(photo.id, uid_b)])
             created = bulk_create_notifications(

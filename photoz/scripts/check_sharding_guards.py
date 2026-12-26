@@ -64,6 +64,13 @@ def _check_python_file(path: Path) -> list[str]:
 
     if rel != "newsfeed/services.py" and re.search(r"""cache\.delete\(\s*f?["']feed:""", source):
         errors.append(f"{rel}: use invalidate_feed_cache() instead of cache.delete('feed:...')")
+    for match in re.finditer(r"\.([a-z_]+)\.using\(", source):
+        if match.group(1) != "objects":
+            line = source.count("\n", 0, match.start()) + 1
+            errors.append(
+                f"{rel}:{line}: reverse manager .{match.group(1)}.using() calls router before "
+                "using(); query Model.objects.using(...) directly"
+            )
 
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
