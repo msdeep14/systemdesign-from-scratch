@@ -223,11 +223,11 @@ def bulk_fanout_photo_uploads(upload_pairs: list[tuple[int, int]]) -> int:
     for user_id, photo_id in upload_pairs:
         push_to_feed_cache(user_id, photo_id)
 
-        follower_count = get_user_follower_count(user_id)
+        follower_count = get_user_follower_count(user_id, for_write=True)
         if follower_count > CELEBRITY_FOLLOWER_THRESHOLD:
             continue
 
-        follower_ids = get_follower_ids_by_user_id(user_id)
+        follower_ids = get_follower_ids_by_user_id(user_id, for_write=True)
         for i in range(0, len(follower_ids), chunk_size):
             chunk = follower_ids[i : i + chunk_size]
             push_to_feed_cache_bulk(chunk, photo_id)
@@ -241,7 +241,7 @@ def bulk_invalidate_follower_feed_caches(records: list[tuple[int, int]]) -> int:
         return 0
     unique_user_ids = {u_id for u_id, _ in records}
     for user_id in unique_user_ids:
-        follower_ids = get_follower_ids_by_user_id(user_id)
+        follower_ids = get_follower_ids_by_user_id(user_id, for_write=True)
         for f_id in follower_ids:
             invalidate_feed_cache(f_id)
     return len(records)

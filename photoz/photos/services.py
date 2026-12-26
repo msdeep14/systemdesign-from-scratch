@@ -186,7 +186,8 @@ def get_feed_photo_ids(user_id, followed_user_ids, community_ids):
     """
     if not use_shard_reads():
         feed_qs = (
-            Photo.objects.filter(
+            Photo.objects.using(_default_alias(for_write=False))
+            .filter(
                 Q(user_id__in=followed_user_ids, community__isnull=True)
                 | Q(community_id__in=community_ids)
                 | Q(user_id=user_id)
@@ -239,7 +240,7 @@ def get_photos_by_ids(photo_ids):
     if not photo_ids:
         return []
     if not use_shard_reads():
-        photos = list(Photo.objects.filter(id__in=photo_ids))
+        photos = list(Photo.objects.using(_default_alias(for_write=False)).filter(id__in=photo_ids))
     else:
         grouped = _group_ids_by_alias(
             list(photo_ids), lambda pid: get_photo_shard_alias(pid, for_write=False)
@@ -268,7 +269,11 @@ def get_user_public_photos(user_id: int):
 def get_community_photos(community_id: int):
     """Return photos belonging to community_id ordered newest first."""
     if not use_shard_reads():
-        return Photo.objects.filter(community_id=community_id).order_by("-created_at")
+        return (
+            Photo.objects.using(_default_alias(for_write=False))
+            .filter(community_id=community_id)
+            .order_by("-created_at")
+        )
 
     aliases = _get_active_aliases(for_write=False)
     tasks = [
@@ -291,7 +296,7 @@ def get_user_liked_photo_ids(user_id: int, photo_ids: list[int] | None = None) -
     if photo_ids is not None and not photo_ids:
         return set()
     if not use_shard_reads():
-        qs = Like.objects.filter(user_id=user_id)
+        qs = Like.objects.using(_default_alias(for_write=False)).filter(user_id=user_id)
         if photo_ids is not None:
             qs = qs.filter(photo_id__in=photo_ids)
         return set(qs.values_list("photo_id", flat=True))
@@ -388,7 +393,8 @@ def get_celebrity_photo_ids(celebrity_user_ids: list[int], limit: int = 20) -> l
     def fetch_from_db():
         if not use_shard_reads():
             return list(
-                Photo.objects.filter(user_id__in=sorted_ids, community__isnull=True)
+                Photo.objects.using(_default_alias(for_write=False))
+                .filter(user_id__in=sorted_ids, community__isnull=True)
                 .order_by("-created_at")
                 .values_list("id", flat=True)[:limit]
             )
@@ -478,7 +484,8 @@ def is_photo_liked_by_user(photo_id: int, user_id: int) -> bool:
     # Cache miss: populate from PostgreSQL (user's recent 500 likes)
     if not use_shard_reads():
         liked_photo_ids = list(
-            Like.objects.filter(user_id=user_id)
+            Like.objects.using(_default_alias(for_write=False))
+            .filter(user_id=user_id)
             .order_by("-created_at")[:500]
             .values_list("photo_id", flat=True)
         )

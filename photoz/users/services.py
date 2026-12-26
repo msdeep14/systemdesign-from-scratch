@@ -91,7 +91,7 @@ def release_username(username: str) -> None:
 
 def resolve_user_id_by_username(username: str) -> int | None:
     """Resolve username_display -> user_id in O(1) via UsernameLookup (legacy fallback)."""
-    alias = get_username_shard_alias(username, for_write=False)
+    alias = get_username_shard_alias(username, for_write=True)
     user_id = (
         UsernameLookup.objects.using(alias)
         .filter(username_display=username)
@@ -100,7 +100,7 @@ def resolve_user_id_by_username(username: str) -> int | None:
     )
     if user_id is not None:
         return int(user_id)
-    fallback_alias = get_default_db_alias(for_write=False)
+    fallback_alias = get_default_db_alias(for_write=True)
     return (
         UserProfile.objects.using(fallback_alias)
         .filter(username_display=username)
@@ -261,16 +261,16 @@ def delete_reverse_follow(follower_id: int, following_id: int) -> None:
     ).delete()
 
 
-def get_user_follower_count(user_id: int) -> int:
+def get_user_follower_count(user_id: int, for_write: bool = False) -> int:
     """Returns the follower count for the given user ID."""
-    alias = get_user_shard_alias(user_id, for_write=False)
+    alias = get_user_shard_alias(user_id, for_write=for_write)
     profile = UserProfile.objects.using(alias).filter(user_id=user_id).first()
     return profile.follower_count if profile else 0
 
 
-def get_follower_ids_by_user_id(user_id: int) -> list[int]:
+def get_follower_ids_by_user_id(user_id: int, for_write: bool = False) -> list[int]:
     """Returns follower IDs for user_id using FollowByFollowing (legacy fallback on default)."""
-    rev_alias = get_follow_reverse_shard_alias(user_id, for_write=False)
+    rev_alias = get_follow_reverse_shard_alias(user_id, for_write=for_write)
     ids = list(
         FollowByFollowing.objects.using(rev_alias)
         .filter(following_id=user_id)
@@ -279,26 +279,28 @@ def get_follower_ids_by_user_id(user_id: int) -> list[int]:
     if ids or _use_user_shard_reads():
         return ids
     return list(
-        Follow.objects.using(get_default_db_alias(False))
+        Follow.objects.using(get_default_db_alias(for_write=for_write))
         .filter(following_id=user_id)
         .values_list("follower_id", flat=True)
     )
 
 
-def get_users_with_profiles_by_ids(user_ids: Iterable[int]) -> dict[int, User]:
+def get_users_with_profiles_by_ids(
+    user_ids: Iterable[int], for_write: bool = False
+) -> dict[int, User]:
     """Return {user_id: User} with UserProfile preloaded across user shards."""
     ids = [uid for uid in set(user_ids) if uid is not None]
     if not ids:
         return {}
     if not _use_user_shard_reads():
-        alias = get_default_db_alias(for_write=False)
+        alias = get_default_db_alias(for_write=for_write)
         return {
             u.id: u for u in User.objects.using(alias).select_related("profile").filter(id__in=ids)
         }
 
     grouped: dict[str, list[int]] = defaultdict(list)
     for uid in ids:
-        grouped[get_user_shard_alias(uid, for_write=False)].append(uid)
+        grouped[get_user_shard_alias(uid, for_write=for_write)].append(uid)
 
     def _query_shard(alias: str, shard_uids: list[int]) -> list[User]:
         return list(User.objects.using(alias).select_related("profile").filter(id__in=shard_uids))

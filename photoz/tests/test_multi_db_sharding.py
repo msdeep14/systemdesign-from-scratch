@@ -16,9 +16,12 @@ from PIL import Image
 from bses import db_router
 from communities.models import Community, CommunityMembership
 from communities.services import get_community_shard_alias, sync_user_community_membership
-from notifications.services import bulk_create_notifications
+from notifications.models import Notification
+from notifications.services import bulk_create_notifications, get_notification_shard_alias
 from photos.models import Photo
-from photos.services import bulk_record_likes, get_photo_shard_alias
+from photos.services import bulk_record_likes, get_feed_photo_ids, get_photo_shard_alias
+from stories.models import Story
+from stories.services import get_user_story_shard_alias
 from users.management.commands.run_user_deletions_consumer import cleanup_deleted_user_data
 from users.models import UserProfile
 from users.services import (
@@ -105,6 +108,82 @@ class IsolatedMultiDbShardingTests(TransactionTestCase):
             uid_b, self.comm_id, self.bob_membership.id, "member", "pending"
         )
 
+    def _exercise_secondary_routes(self, uid_a: int, photo_id: int) -> None:
+        self.assertEqual(self.client.get(reverse("search_users_json") + "?q=iso_").status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                reverse("upload_story"), {"image": _make_jpeg_upload("s.jpg"), "caption": "hi"}
+            ).status_code,
+            302,
+        )
+        story = Story.objects.using(get_user_story_shard_alias(uid_a, for_write=True)).first()
+        self.assertContains(self.client.get(reverse("view_story", kwargs={"id": story.id})), "hi")
+        self.assertEqual(
+            self.client.post(
+                reverse("create_community"), {"name": "NewComm", "description": "desc"}
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("invite_member", kwargs={"id": self.comm_id}),
+                {"username": "iso_legacy"},
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(reverse("toggle_follow", kwargs={"username": "iso_bob"})).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(reverse("toggle_like", kwargs={"id": photo_id})).status_code, 200
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("add_comment", kwargs={"id": photo_id}), {"text": "nice shot"}
+            ).status_code,
+            200,
+        )
+        self.assertContains(
+            self.client.get(reverse("photo_detail", kwargs={"id": photo_id})), "nice shot"
+        )
+
+    def _exercise_bob_and_cleanup(self, uid_b: int, photo_id: int) -> None:
+        self.client.force_login(self.user_b, backend="bses.auth_backend.ShardedAuthBackend")
+        self.assertEqual(
+            self.client.post(
+                reverse("respond_invitation", kwargs={"id": self.bob_membership.id}),
+                {"action": "accept"},
+            ).status_code,
+            302,
+        )
+        self.assertContains(self.client.get(reverse("notification_list")), "invited you")
+        bob_notif = (
+            Notification.objects.using(get_notification_shard_alias(uid_b, for_write=True))
+            .filter(recipient_id=uid_b)
+            .first()
+        )
+        self.assertEqual(
+            self.client.post(reverse("mark_read", kwargs={"id": bob_notif.id})).status_code, 200
+        )
+        self.assertEqual(self.client.post(reverse("mark_all_read")).status_code, 200)
+        self.assertContains(
+            self.client.get(reverse("profile", kwargs={"username": "iso_legacy"})), "iso_legacy"
+        )
+        self.assertEqual(self.client.post(reverse("logout")).status_code, 302)
+
+        self.client.force_login(self.user_a, backend="bses.auth_backend.ShardedAuthBackend")
+        self.assertEqual(
+            self.client.post(reverse("delete_photo", kwargs={"id": photo_id})).status_code, 302
+        )
+        with override_settings(SHARDING_READ_SOURCE="default"):
+            self.assertIsInstance(get_feed_photo_ids(self.legacy_user.id, [], []), list)
+
+        self.client.force_login(self.user_b, backend="bses.auth_backend.ShardedAuthBackend")
+        del_resp = self.client.post(reverse("delete_account", kwargs={"username": "iso_bob"}))
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertGreaterEqual(cleanup_deleted_user_data(uid_b), 1)
+
     def test_mixed_legacy_and_snowflake_views_and_consumers(self):
         uid_a = self.user_a.id
         uid_b = self.user_b.id
@@ -119,6 +198,8 @@ class IsolatedMultiDbShardingTests(TransactionTestCase):
             patch("photos.views.publish_kafka_event"),
             patch("users.views.publish_kafka_event"),
             patch("notifications.signals.publish_kafka_event"),
+            patch("newsfeed.signals.publish_kafka_event"),
+            patch("photos.views.invalidate_cache"),
         ):
             self.client.force_login(self.user_a, backend="bses.auth_backend.ShardedAuthBackend")
             self.assertEqual(self.client.get(reverse("newsfeed")).status_code, 200)
@@ -157,15 +238,8 @@ class IsolatedMultiDbShardingTests(TransactionTestCase):
             self.assertContains(
                 self.client.get(reverse("photo_detail", kwargs={"id": photo.id})), "#hello"
             )
-            self.assertEqual(
-                self.client.post(
-                    reverse("add_comment", kwargs={"id": photo.id}), {"text": "nice shot"}
-                ).status_code,
-                200,
-            )
-            self.assertContains(
-                self.client.get(reverse("photo_detail", kwargs={"id": photo.id})), "nice shot"
-            )
+            self._exercise_secondary_routes(uid_a, photo.id)
+
             bulk_record_follows([(uid_b, uid_a), (self.legacy_user.id, uid_a)])
             bulk_record_likes([(photo.id, uid_b)])
             created = bulk_create_notifications(
@@ -200,13 +274,4 @@ class IsolatedMultiDbShardingTests(TransactionTestCase):
             alice_profile = UserProfile.objects.using(alice_alias).get(user_id=uid_a)
             self.assertEqual(alice_profile.follower_count, 2)
 
-            self.client.force_login(self.user_b, backend="bses.auth_backend.ShardedAuthBackend")
-            self.assertContains(self.client.get(reverse("notification_list")), "invited you")
-            self.assertContains(
-                self.client.get(reverse("profile", kwargs={"username": "iso_legacy"})),
-                "iso_legacy",
-            )
-
-            del_resp = self.client.post(reverse("delete_account", kwargs={"username": "iso_bob"}))
-            self.assertEqual(del_resp.status_code, 302)
-            self.assertGreaterEqual(cleanup_deleted_user_data(uid_b), 1)
+            self._exercise_bob_and_cleanup(uid_b, photo.id)

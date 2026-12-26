@@ -50,19 +50,20 @@ def signup_view(request):
             user_model = get_user_model()
             user_alias = get_user_shard_alias(new_user_id, for_write=True)
             try:
-                user = user_model.objects.db_manager(user_alias).create_user(
-                    id=new_user_id,
-                    username=django_username,
-                    password=form.cleaned_data.get("password"),
-                    first_name=form.cleaned_data.get("first_name"),
-                    last_name=form.cleaned_data.get("last_name"),
-                )
-                UserProfile.objects.using(user_alias).create(
-                    user=user,
-                    username_display=username_display,
-                    first_name=form.cleaned_data.get("first_name"),
-                    last_name=form.cleaned_data.get("last_name"),
-                )
+                with transaction.atomic(using=user_alias):
+                    user = user_model.objects.db_manager(user_alias).create_user(
+                        id=new_user_id,
+                        username=django_username,
+                        password=form.cleaned_data.get("password"),
+                        first_name=form.cleaned_data.get("first_name"),
+                        last_name=form.cleaned_data.get("last_name"),
+                    )
+                    UserProfile.objects.using(user_alias).create(
+                        user=user,
+                        username_display=username_display,
+                        first_name=form.cleaned_data.get("first_name"),
+                        last_name=form.cleaned_data.get("last_name"),
+                    )
             except Exception:
                 release_username(username_display)
                 raise

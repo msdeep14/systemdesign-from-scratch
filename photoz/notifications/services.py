@@ -59,9 +59,11 @@ def get_notification_shard_alias(recipient_id: int, for_write: bool = False) -> 
 def _build_photo_activity_notification(event: dict[str, Any]) -> tuple[str, Notification] | None:
     try:
         photo_id = event["photo_id"]
-        photo_alias = get_photo_shard_alias(photo_id, for_write=False)
+        photo_alias = get_photo_shard_alias(photo_id, for_write=True)
         photo = Photo.objects.using(photo_alias).get(id=photo_id)
-        actor = get_users_with_profiles_by_ids([event["actor_id"]]).get(event["actor_id"])
+        actor = get_users_with_profiles_by_ids([event["actor_id"]], for_write=True).get(
+            event["actor_id"]
+        )
         if actor is None:
             raise User.DoesNotExist(f"User {event['actor_id']} not found")
         verb = event.get("verb", "interacted with")
@@ -83,14 +85,16 @@ def _build_photo_activity_notification(event: dict[str, Any]) -> tuple[str, Noti
 def _build_member_invited_notification(event: dict[str, Any]) -> tuple[str, Notification] | None:
     try:
         community_id = event["community_id"]
-        community = get_communities_by_ids([community_id]).get(community_id)
+        community = get_communities_by_ids([community_id], for_write=True).get(community_id)
         if community is None:
             raise Community.DoesNotExist(f"Community {community_id} not found")
         target_user_id = event["target_user_id"]
-        inviter = get_users_with_profiles_by_ids([event["inviter_id"]]).get(event["inviter_id"])
+        inviter = get_users_with_profiles_by_ids([event["inviter_id"]], for_write=True).get(
+            event["inviter_id"]
+        )
         if inviter is None:
             raise User.DoesNotExist(f"User {event['inviter_id']} not found")
-        comm_alias = get_community_shard_alias(community_id, for_write=False)
+        comm_alias = get_community_shard_alias(community_id, for_write=True)
         membership = CommunityMembership.objects.using(comm_alias).get(id=event["membership_id"])
         alias = get_notification_shard_alias(target_user_id, for_write=True)
         notif = Notification(
@@ -114,7 +118,9 @@ def _build_member_invited_notification(event: dict[str, Any]) -> tuple[str, Noti
 def _build_tagged_notification(event: dict[str, Any]) -> tuple[str, Notification] | None:
     try:
         tagged_user_id = event["tagged_user_id"]
-        tagger = get_users_with_profiles_by_ids([event["tagger_id"]]).get(event["tagger_id"])
+        tagger = get_users_with_profiles_by_ids([event["tagger_id"]], for_write=True).get(
+            event["tagger_id"]
+        )
         if tagger is None:
             raise User.DoesNotExist(f"User {event['tagger_id']} not found")
         object_type = event.get("object_type", "photo")
@@ -127,11 +133,11 @@ def _build_tagged_notification(event: dict[str, Any]) -> tuple[str, Notification
             "message": f"{tagger.profile.first_name} tagged you in a {object_type}.",
         }
         if object_type == "photo":
-            photo_alias = get_photo_shard_alias(object_id, for_write=False)
+            photo_alias = get_photo_shard_alias(object_id, for_write=True)
             Photo.objects.using(photo_alias).get(id=object_id)
             notif_kwargs["photo_id"] = object_id
         elif object_type == "story":
-            story_alias = get_story_shard_alias(object_id, for_write=False)
+            story_alias = get_story_shard_alias(object_id, for_write=True)
             Story.objects.using(story_alias).get(id=object_id)
             notif_kwargs["story_id"] = object_id
 

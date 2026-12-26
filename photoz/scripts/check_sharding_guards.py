@@ -26,15 +26,7 @@ SHARDED_MODEL_NAMES = {
     "CommunityPhotoFeed",
 }
 SKIP_DIRS = {"migrations", "tests", "__pycache__"}
-# Known single-DB rollback branches guarded by `if not use_shard_*:` (tracked as audit H9).
-ROLLBACK_ALLOWLIST = {
-    "photos/services.py:189",
-    "photos/services.py:242",
-    "photos/services.py:271",
-    "photos/services.py:294",
-    "photos/services.py:391",
-    "photos/services.py:481",
-}
+ROLLBACK_ALLOWLIST: set[str] = set()
 
 
 def _chain_root_and_calls(node: ast.AST) -> tuple[str | None, list[str]]:

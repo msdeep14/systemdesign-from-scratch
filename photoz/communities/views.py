@@ -2,6 +2,7 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -48,14 +49,14 @@ def create_community(request):
             community.id = new_community_id
             community.creator_id = request.user.id
             alias = get_community_shard_alias(community.id, for_write=True)
-            community.save(using=alias, force_insert=True)
-
-            membership = CommunityMembership.objects.using(alias).create(
-                community_id=community.id,
-                user_id=request.user.id,
-                role="creator",
-                status="accepted",
-            )
+            with transaction.atomic(using=alias):
+                community.save(using=alias, force_insert=True)
+                membership = CommunityMembership.objects.using(alias).create(
+                    community_id=community.id,
+                    user_id=request.user.id,
+                    role="creator",
+                    status="accepted",
+                )
             sync_user_community_membership(
                 request.user.id, community.id, membership.id, "creator", "accepted"
             )

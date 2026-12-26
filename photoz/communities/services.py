@@ -60,18 +60,20 @@ def get_community_by_id(community_id: int) -> Community:
     return community
 
 
-def get_communities_by_ids(community_ids: Iterable[int]) -> dict[int, Community]:
+def get_communities_by_ids(
+    community_ids: Iterable[int], for_write: bool = False
+) -> dict[int, Community]:
     """Return {community_id: Community} across community shards."""
     ids = [cid for cid in set(community_ids) if cid is not None]
     if not ids:
         return {}
     if not _use_community_shard_reads():
-        alias = get_default_db_alias(for_write=False)
+        alias = get_default_db_alias(for_write=for_write)
         return {c.id: c for c in Community.objects.using(alias).filter(id__in=ids)}
 
     grouped: dict[str, list[int]] = defaultdict(list)
     for cid in ids:
-        grouped[get_community_shard_alias(cid, for_write=False)].append(cid)
+        grouped[get_community_shard_alias(cid, for_write=for_write)].append(cid)
 
     def _query_shard(alias: str, shard_cids: list[int]) -> list[Community]:
         return list(Community.objects.using(alias).filter(id__in=shard_cids))
@@ -116,7 +118,7 @@ def get_accepted_community_ids(user) -> list[int]:
 
 def get_membership_for_user(user_id: int, membership_id: int) -> CommunityMembership | None:
     """Resolve membership_id for user_id via reverse UserCommunityMembership index."""
-    rev_alias = get_user_community_shard_alias(user_id, for_write=False)
+    rev_alias = get_user_community_shard_alias(user_id, for_write=True)
     rev = (
         UserCommunityMembership.objects.using(rev_alias)
         .filter(user_id=user_id, membership_id=membership_id)

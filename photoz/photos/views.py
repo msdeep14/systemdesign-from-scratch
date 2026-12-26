@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import F
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -199,10 +200,14 @@ def toggle_like(request, id):
         if photo.user_id != request.user.id:
             photo_liked.send(sender=Like, photo=photo, liker=request.user)
     else:
-        Like.objects.using(db_alias).filter(user_id=request.user.id, photo=photo).delete()
-        Photo.objects.using(db_alias).filter(id=photo.id, likes_count__gt=0).update(
-            likes_count=F("likes_count") - 1
-        )
+        with transaction.atomic(using=db_alias):
+            deleted_count, _ = (
+                Like.objects.using(db_alias).filter(user_id=request.user.id, photo=photo).delete()
+            )
+            if deleted_count > 0:
+                Photo.objects.using(db_alias).filter(id=photo.id, likes_count__gt=0).update(
+                    likes_count=F("likes_count") - 1
+                )
         logger.info("User %s unliked photo %s", request.user.username, id)
 
     return JsonResponse({"has_liked": has_liked, "likes_count": likes_count})
@@ -223,8 +228,11 @@ def add_comment(request, id):
         logger.warning("Empty comment attempt by %s on photo %s", request.user.username, id)
         return JsonResponse({"error": "Comment cannot be empty"}, status=400)
 
-    comment = Comment.objects.using(db_alias).create(user=request.user, photo=photo, text=text)
-    Photo.objects.using(db_alias).filter(id=photo.id).update(comments_count=F("comments_count") + 1)
+    with transaction.atomic(using=db_alias):
+        comment = Comment.objects.using(db_alias).create(user=request.user, photo=photo, text=text)
+        Photo.objects.using(db_alias).filter(id=photo.id).update(
+            comments_count=F("comments_count") + 1
+        )
     logger.info("Comment added by %s on photo %s", request.user.username, id)
 
     # Emit signal for decoupling components
