@@ -17,35 +17,43 @@ if str(BASE_DIR) not in sys.path:
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "bses.settings")
 django.setup()
 
+DEFAULT_REPLICATION_FACTOR = int(os.getenv("KAFKA_REPLICATION_FACTOR", "1"))
+
 DEFAULT_TOPICS: dict[str, dict[str, Any]] = {
     "likes": {
         "name": "photo.events.likes",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
         "dlq": True,
     },
     "uploads": {
         "name": "photo.events.uploads",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
         "dlq": True,
     },
     "follows": {
         "name": "photo.events.follows",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
         "dlq": True,
     },
     "notifications": {
         "name": "photo.events.notifications",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
         "dlq": True,
     },
     "deletions": {
         "name": "photo.events.deletions",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
+        "dlq": True,
+    },
+    "user_deletions": {
+        "name": "photo.events.user_deletions",
+        "partitions": 12,
+        "replication_factor": DEFAULT_REPLICATION_FACTOR,
         "dlq": True,
     },
 }
@@ -99,12 +107,16 @@ def create_topics() -> None:
     print(f"Creating {len(topics_to_create)} new topic(s) on {bootstrap_servers}...")
     futures = admin_client.create_topics(topics_to_create)
 
+    failed = False
     for topic, future in futures.items():
         try:
             future.result()
             print(f"Topic '{topic}' created successfully.")
         except KafkaException as err:
             print(f"Failed to create topic '{topic}': {err}")
+            failed = True
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

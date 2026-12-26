@@ -32,6 +32,7 @@ import django
 
 django.setup()
 
+from bses.db_router import generate_entity_id_for_key, generate_random_entity_id
 from communities.models import Community, CommunityMembership
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
@@ -301,6 +302,7 @@ def seed_communities(users):
             name = f"{base_name}{suffix}"
             communities.append(
                 Community(
+                    id=generate_random_entity_id(),
                     name=name,
                     description=f"A community for {name.lower()} enthusiasts.",
                     creator=random.choice(users),
@@ -349,8 +351,10 @@ def seed_photos(users, communities):
         total = 0
         photos = []
         for _ in range(NUM_PHOTOS):
+            author = random.choice(users)
             photo = Photo(
-                user=random.choice(users),
+                id=generate_entity_id_for_key(author.id),
+                user=author,
                 image="photos/seed/dummy.jpg",
                 caption=random.choice(CAPTIONS),
             )

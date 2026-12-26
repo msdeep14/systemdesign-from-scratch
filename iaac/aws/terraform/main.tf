@@ -64,11 +64,13 @@ resource "aws_instance" "db_node" {
 
   user_data = <<-EOF
 #!/bin/bash
+set -e
 # force recreate to fix boot sequence
 sudo apt-get update && sudo apt-get install -y git awscli
 aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
 if [ -f /tmp/secrets.env ]; then
   source /tmp/secrets.env
+  rm -f /tmp/secrets.env
 fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
@@ -131,12 +133,16 @@ REPLICA_COUNT=${var.db_replica_count} bash ./postgres-init/03-create-replication
 # Setup automated S3 backups
 cat <<'CRON' > /etc/cron.daily/db_backup
 #!/bin/bash
-docker exec photoz-db pg_dump -U postgres bses > /tmp/bses_backup.sql
-aws s3 cp /tmp/bses_backup.sql s3://${local.s3_bucket_name}/db_backups/bses_backup_\$(date +%F).sql
+set -euo pipefail
+docker exec photoz-db-1 pg_dump -U postgres bses > /tmp/bses_backup.sql
+aws s3 cp /tmp/bses_backup.sql s3://${local.s3_bucket_name}/db_backups/bses_backup_$(date +%F).sql
 CRON
 chmod +x /etc/cron.daily/db_backup
 
 if [ "${var.seed_database}" = "true" ]; then
+  if [ "${var.db_shard_count}" -gt 0 ]; then
+    echo "WARNING: seed_database runs only against default DB (unsharded); sharded nodes are not seeded."
+  fi
   echo "Seeding database..."
   sudo apt-get install -y python3-venv libpq-dev postgresql-client
   python3 -m venv venv
@@ -148,9 +154,6 @@ if [ "${var.seed_database}" = "true" ]; then
     echo "Waiting for postgres to start..."
     sleep 2
   done
-  
-  # Ensure schema exists before seeding
-  python manage.py migrate
   
   python ../chapter04/query_optimization/seed_data.py --reset
   
@@ -192,6 +195,7 @@ sudo apt-get update && sudo apt-get install -y git awscli postgresql-client
 aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
 if [ -f /tmp/secrets.env ]; then
   source /tmp/secrets.env
+  rm -f /tmp/secrets.env
 fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
@@ -280,6 +284,7 @@ sudo apt-get update && sudo apt-get install -y git awscli
 aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
 if [ -f /tmp/secrets.env ]; then
   source /tmp/secrets.env
+  rm -f /tmp/secrets.env
 fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
@@ -337,11 +342,13 @@ resource "aws_instance" "db_replica" {
 
   user_data = <<-EOF
 #!/bin/bash
+set -e
 # force recreate to fix boot sequence
 sudo apt-get update && sudo apt-get install -y git awscli
 aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
 if [ -f /tmp/secrets.env ]; then
   source /tmp/secrets.env
+  rm -f /tmp/secrets.env
 fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
@@ -633,11 +640,13 @@ resource "aws_launch_template" "app_node" {
 
   user_data = base64encode(<<EOF
 #!/bin/bash
+set -e
 # force recreate to fix boot sequence
 sudo apt-get update && sudo apt-get install -y git awscli
 aws s3 cp s3://photoz-secrets-${var.aws_region}${local.env_suffix}/secrets.env /tmp/secrets.env || true
 if [ -f /tmp/secrets.env ]; then
   source /tmp/secrets.env
+  rm -f /tmp/secrets.env
 fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "None" ]; then
@@ -679,6 +688,7 @@ REDIS_URL=${var.create_redis_node ? "redis://${aws_instance.redis_node[0].privat
 REDIS_FEEDS_MASTER_NAME=${var.redis_feeds_master_name}
 REDIS_FEEDS_URL=${var.create_redis_feeds_node ? "redis://${try(aws_instance.redis_feeds_node[0].private_ip, "")}:6379/0" : ""}
 KAFKA_BOOTSTRAP_SERVERS=${var.create_kafka_cluster ? local.kafka_bootstrap_servers : ""}
+KAFKA_REPLICATION_FACTOR=${var.create_kafka_cluster ? "3" : "1"}
 AWS_S3_CUSTOM_DOMAIN=${aws_cloudfront_distribution.photoz_cdn.domain_name}
 CLOUDFRONT_DISTRIBUTION_ID=${aws_cloudfront_distribution.photoz_cdn.id}
 ALLOWED_HOSTS=${aws_cloudfront_distribution.photoz_app_cdn.domain_name},localhost,127.0.0.1

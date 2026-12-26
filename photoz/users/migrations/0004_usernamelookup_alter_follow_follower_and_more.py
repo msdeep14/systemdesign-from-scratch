@@ -45,6 +45,10 @@ END $$;
 
 class Migration(migrations.Migration):
     dependencies = [
+        ("communities", "0002_alter_community_creator_alter_community_id_and_more"),
+        ("notifications", "0004_alter_notification_membership_and_more"),
+        ("photos", "0009_alter_comment_user_alter_like_user_and_more"),
+        ("stories", "0004_partition_stories_by_day"),
         ("users", "0003_userprofile_follower_count"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

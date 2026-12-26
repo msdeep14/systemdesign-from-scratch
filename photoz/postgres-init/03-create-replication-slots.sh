@@ -13,20 +13,21 @@ set -e
 
 if [ -z "$REPLICA_COUNT" ]; then
   echo "WARNING: REPLICA_COUNT environment variable is not set. Skipping replication slot creation."
-  exit 0
+  return 0 2>/dev/null || exit 0
 fi
 
 if [ "$REPLICA_COUNT" -eq 0 ]; then
   echo "REPLICA_COUNT is 0. Skipping replication slot creation."
-  exit 0
+  return 0 2>/dev/null || exit 0
 fi
 
 echo ">>> Creating $REPLICA_COUNT replication slot(s)..."
 
-for i in $(seq 1 $REPLICA_COUNT); do
+for i in $(seq 1 "$REPLICA_COUNT"); do
   SLOT_NAME="replica_${i}"
-  echo "  Creating slot: $SLOT_NAME"
-  docker exec photoz-db-1 psql -U postgres -c "SELECT pg_create_physical_replication_slot('$SLOT_NAME');"
+  echo "  Ensuring slot: $SLOT_NAME"
+  docker exec photoz-db-1 psql -U postgres -v ON_ERROR_STOP=1 -c \
+    "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = '${SLOT_NAME}') THEN NULL ELSE pg_create_physical_replication_slot('${SLOT_NAME}') END;"
 done
 
 echo ">>> Done. Verify with:"

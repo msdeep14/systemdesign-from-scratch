@@ -105,6 +105,7 @@ def _partition_reverse(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
+        ("notifications", "0004_alter_notification_membership_and_more"),
         ("stories", "0003_alter_story_id_alter_story_user"),
     ]
 

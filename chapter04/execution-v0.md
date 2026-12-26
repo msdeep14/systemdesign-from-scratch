@@ -767,3 +767,8 @@ When implementing PgBouncer in Django (or any framework with persistent connecti
   * **Profile**: 1168ms -> 312ms (~73% faster)
   * **Photo Detail**: 1137ms -> 673ms (~40% faster)
 * The massive reduction in p95 latency proves that the expensive `Merge Left Join` and `GroupAggregate` SQL operations that PostgreSQL was previously forced to perform on every page load were successfully eliminated. The read path is now fully optimized.
+
+## Phase: Audit Batch 2 — Explicit Snowflake IDs in `seed_data.py` (Date: 2026-12-26, Commit: pending, Model: Gemini Helium)
+- **Analysis:** `photos.0009` and `communities.0002` dropped `IDENTITY` on `id`, so `Community.objects.bulk_create()` and `Photo.objects.bulk_create()` failed with `NOT NULL` violations on `id`.
+- **Actions:** Updated `chapter04/query_optimization/seed_data.py` to populate `Community.id` via `generate_random_entity_id()` and `Photo.id` via `generate_entity_id_for_key(author.id)` before `bulk_create()`.
+- **Verification:** `ast.parse` passed; runtime run against Postgres not performed in this environment.

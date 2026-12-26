@@ -513,47 +513,48 @@ LOGGING = {
 
 # Kafka Configuration
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+KAFKA_REPLICATION_FACTOR = int(os.environ.get("KAFKA_REPLICATION_FACTOR", "1"))
 
 KAFKA_TOPICS = {
     "likes": {
         "name": "photo.events.likes",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-likes-group",
     },
     "uploads": {
         "name": "photo.events.uploads",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-uploads-group",
     },
     "follows": {
         "name": "photo.events.follows",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-followers-group",
     },
     "notifications": {
         "name": "photo.events.notifications",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-notifications-group",
     },
     "deletions": {
         "name": "photo.events.deletions",
         "partitions": 50,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-deletions-group",
     },
     "user_deletions": {
         "name": "photo.events.user_deletions",
         "partitions": 12,
-        "replication_factor": 1,
+        "replication_factor": KAFKA_REPLICATION_FACTOR,
         "dlq": True,
         "consumer_group": "photoz-user-deletions-group",
     },
