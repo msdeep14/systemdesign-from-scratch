@@ -117,6 +117,13 @@ done
 # Restart PgBouncer to clear cached server login errors
 docker compose -f docker-compose-db.yml restart pgbouncer
 
+# Run schema migrations once against local default DB (bypassing PgBouncer)
+docker build -t photoz-migrator .
+docker run --rm --network host --env-file .env \
+  -e POSTGRES_HOST=127.0.0.1 -e POSTGRES_PORT=5432 \
+  -e DB_SHARD_HOSTS="" -e SHARDING_WRITE_PRIMARY=default -e SHARDING_READ_SOURCE=default \
+  photoz-migrator python manage.py migrate --database=default
+
 # Create one physical replication slot per replica.
 # See postgres-init/03-create-replication-slots.sh for manual usage.
 REPLICA_COUNT=${var.db_replica_count} bash ./postgres-init/03-create-replication-slots.sh
@@ -233,6 +240,14 @@ if [ "${var.db_shard_replica_count}" -gt 0 ]; then
 fi
 
 docker compose -f docker-compose-db.yml restart pgbouncer
+
+# Run schema migrations once against this shard's local DB (bypassing PgBouncer)
+docker build -t photoz-migrator .
+docker run --rm --network host --env-file .env \
+  -e POSTGRES_HOST=127.0.0.1 -e POSTGRES_PORT=5432 \
+  -e DB_SHARD_HOSTS="${count.index}=127.0.0.1:5432" \
+  -e SHARDING_WRITE_PRIMARY=shards -e SHARDING_READ_SOURCE=shards \
+  photoz-migrator python manage.py migrate --database="shard_${count.index}"
 EOF
 
   tags = { Name = "photoz-db-shard-${count.index}${local.env_suffix}" }

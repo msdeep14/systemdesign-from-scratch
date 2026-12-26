@@ -1570,7 +1570,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Added `test_multi_replica_per_shard_parsing_and_routing` to `photoz/tests/test_sharding_foundation.py`.
 - **Verification:** `terraform fmt -check` & `validate` passed; `12/12` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept. Note: `drift-analyzer` flagged git-history `co_change_coupling` (`bses/routers.py <-> bses/settings.py` and `communities/views.py <-> photos/views.py`); `.drift-baseline.json` left untouched.
 
-## Phase: Stable HRW Node IDs & Replica Filter Fix (Date: 2026-12-26, Commit: edcfb7e, Model: Antigravity)
+## Phase: Stable HRW Node IDs & Replica Filter Fix (Date: 2026-12-26, Commit: f0e15a410dd7aa3914c8f95a94cf57d519a5b562, Model: Antigravity)
 - **Analysis & Rationale:** Passing `len(shard_hosts)` to HRW caused node re-indexing when removing arbitrary shards (e.g., removing `shard_1` renamed `shard_2 -> shard_1`). Also fixed `get_configured_shard_aliases()` misclassifying multi-replica aliases like `shard_0_replica_1` as primary shards.
 - **Actions Taken:**
   - Updated `photoz/bses/db_router.py`: changed filter to `"_replica" not in alias`, added optional `node_names` parameter to `build_logical_shard_map()`, and reused `get_configured_shard_aliases()` in `get_physical_shard()` fallback.
@@ -1578,3 +1578,9 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Updated `.pre-commit-config.yaml`: excluded `CCC` via `--select` (workaround for `drift-analyzer` 2.51.1 `--ignore CCC` not filtering `co_change_coupling`).
   - Added `test_stable_node_ids_and_replica_alias_filtering` in `photoz/tests/test_sharding_foundation.py`.
 - **Verification:** `13/13` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` passed (threshold `high`, `.drift-baseline.json` untouched).
+
+## Phase: Automated Migrations in `db_node` and `db_shard` `user_data` (Date: 2026-12-26, Commit: pending, Model: Gemini Helium Medium)
+- **Analysis & Rationale:** Running `migrate` only when `seed_database = true` caused `UndefinedTable: relation "users_usernamelookup" does not exist` on AWS login. Moving migrations into `app_node` ASG `user_data` would race across 6 booting App nodes, so each DB node runs `migrate` once against its own local `127.0.0.1:5432` via a one-shot `photoz-migrator` Docker container (bypassing PgBouncer).
+- **Actions Taken:**
+  - Updated `iaac/aws/terraform/main.tf`: added one-shot `docker build -t photoz-migrator . && docker run --rm --network host ... python manage.py migrate --database=...` to both `aws_instance.db_node` (`default`) and `aws_instance.db_shard[count]` (`shard_${count.index}`, using stable `DB_SHARD_HOSTS="${count.index}=127.0.0.1:5432"`).
+- **Verification:** `terraform fmt -check` & `terraform validate` passed (`Success! The configuration is valid.`).
