@@ -179,6 +179,31 @@ class UsersShardingTests(TestCase):
             key=str(lookup.user_id),
         )
 
+    def test_get_user_shard_alias_routes_legacy_ids_to_default(self):
+        dbs = _mock_shard_dbs()
+        shard_map = db_router.build_logical_shard_map(2)
+        snowflake_id = db_router.generate_random_entity_id()
+        with (
+            patch.dict(settings.DATABASES, dbs, clear=True),
+            override_settings(
+                LOGICAL_SHARD_MAP=shard_map,
+                SHARDING_READ_SOURCE="shards",
+                SHARDING_WRITE_PRIMARY="shards",
+            ),
+        ):
+            self.assertEqual(
+                user_services.get_user_shard_alias(self.legacy_user.id, for_write=True),
+                "default",
+            )
+            self.assertEqual(
+                user_services.get_user_shard_alias(self.legacy_user.id, for_write=False),
+                "default",
+            )
+            self.assertEqual(
+                user_services.get_user_shard_alias(snowflake_id, for_write=True),
+                db_router.get_shard_alias_for_entity(snowflake_id, for_write=True),
+            )
+
     def test_search_users_bounded_fanout(self):
         results = user_services.search_users("u_targ")
         self.assertEqual([p.username_display for p in results], ["u_target"])

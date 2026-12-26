@@ -1590,3 +1590,10 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
 - **Actions Taken:**
   - Updated `photoz/postgres-init/02-setup-replication.sh`: guarded `postgresql.conf` and `pg_hba.conf` appends with `grep -qxF` and wrapped `CREATE USER replicator` in an `IF NOT EXISTS` `DO $$ ... $$` block.
 - **Verification:** `bash -n` passed; mock `PGDATA` + `psql` double-run confirmed idempotent `postgresql.conf`/`pg_hba.conf` appends and valid `DO $$ ... $$` SQL.
+
+## Phase: Fix Legacy User Routing in `get_user_shard_alias` (Date: 2026-12-26, Commit: pending, Model: Gemini Helium)
+- **Analysis & Rationale:** App log on `GET /` showed `KeyError: 'profile'` falling through to `ShardedRouter.db_for_read` (`RuntimeError: Unrouted read for sharded model users.UserProfile`). `users/services.py:get_user_shard_alias()` routed `is_legacy_id(user_id)` to a hashed shard instead of `default`, contradicting `ShardedAuthBackend`, `db_router.py`, `stories/services.py`, and `communities/services.py`. For legacy users on `default` (from `seed_data.py`, `seed_celebrity_users`, or `createsuperuser`), `hydrate_photos_metadata()` missed the user on the shard, leaving `photo.user` uncached so `feed.html` lazy-loaded `User` without `profile` and crashed on `user.profile`.
+- **Actions Taken:**
+  - Updated `photoz/users/services.py`: routed `is_legacy_id(user_id)` in `get_user_shard_alias()` to `get_default_db_alias(for_write=for_write)`.
+  - Added `test_get_user_shard_alias_routes_legacy_ids_to_default` in `photoz/tests/test_users_sharding.py`.
+- **Verification:** `ruff check`, `ruff format --check`, `pylint` (`10.00/10`), `lint-imports` (`1` kept, `0` broken), and an in-process assertion verifying legacy IDs route to `default` and Snowflake IDs route to their shard all passed. `manage.py test tests.test_users_sharding` was blocked by sandbox access to `localhost:5432`.

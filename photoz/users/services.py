@@ -41,12 +41,10 @@ def _use_user_shard_writes() -> bool:
 
 
 def get_user_shard_alias(user_id: int, for_write: bool = False) -> str:
-    """Resolve DB alias owning a User/UserProfile row (Snowflake or legacy key)."""
+    """Resolve DB alias owning a User/UserProfile row (Snowflake shard or default for legacy)."""
     enabled = _use_user_shard_writes() if for_write else _use_user_shard_reads()
-    if not enabled:
+    if not enabled or is_legacy_id(user_id):
         return get_default_db_alias(for_write=for_write)
-    if is_legacy_id(user_id):
-        return get_shard_alias_for_key(user_id, for_write=for_write)
     return get_shard_alias_for_entity(user_id, for_write=for_write)
 
 
