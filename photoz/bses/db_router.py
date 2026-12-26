@@ -28,7 +28,7 @@ def get_configured_shard_aliases() -> list[str]:
     aliases = [
         alias
         for alias in settings.DATABASES
-        if alias.startswith("shard_") and not alias.endswith("_replica")
+        if alias.startswith("shard_") and "_replica" not in alias
     ]
     return sorted(aliases, key=lambda name: int(name.split("_")[1]))
 
@@ -38,14 +38,21 @@ def has_shards_configured() -> bool:
     return len(get_configured_shard_aliases()) > 0
 
 
-def build_logical_shard_map(physical_shard_count: int) -> dict[int, int]:
+def build_logical_shard_map(
+    physical_shard_count: int,
+    node_names: list[str] | None = None,
+) -> dict[int, int]:
     """Map all 1,024 logical buckets across physical shards via HRW hashing."""
-    if physical_shard_count <= 0:
+    names = (
+        list(node_names)
+        if node_names is not None
+        else [f"shard_{idx}" for idx in range(max(physical_shard_count, 0))]
+    )
+    if not names:
         return {}
-    if physical_shard_count == 1:
-        return dict.fromkeys(range(LOGICAL_SHARD_COUNT), 0)
-    node_names = [f"shard_{idx}" for idx in range(physical_shard_count)]
-    placement = plan_rebalance_rendezvous(node_names)
+    if len(names) == 1:
+        return dict.fromkeys(range(LOGICAL_SHARD_COUNT), int(names[0].split("_")[1]))
+    placement = plan_rebalance_rendezvous(names)
     return {bucket: int(node.split("_")[1]) for bucket, node in placement.items()}
 
 
@@ -59,7 +66,10 @@ def get_physical_shard(logical_shard: int, physical_shard_count: int) -> int:
     shard_map = getattr(settings, "LOGICAL_SHARD_MAP", None)
     if shard_map and logical_shard in shard_map:
         return int(shard_map[logical_shard])
-    return build_logical_shard_map(physical_shard_count)[logical_shard]
+    configured = get_configured_shard_aliases()
+    return build_logical_shard_map(physical_shard_count, node_names=configured or None)[
+        logical_shard
+    ]
 
 
 def _pick_default_read_alias(for_write: bool) -> str:

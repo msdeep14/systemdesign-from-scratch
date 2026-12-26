@@ -244,3 +244,34 @@ class DbRouterAndSettingsTests(SimpleTestCase):
                     self.assertEqual(db_router.pick_shard_read_alias("shard_1"), "shard_1_replica")
             finally:
                 importlib.reload(bses_settings)
+
+    def test_stable_node_ids_and_replica_alias_filtering(self):
+        full_map = db_router.build_logical_shard_map(
+            4, node_names=["shard_0", "shard_1", "shard_2", "shard_3"]
+        )
+        shrunk_map = db_router.build_logical_shard_map(
+            3, node_names=["shard_0", "shard_2", "shard_3"]
+        )
+        for bucket, phys in full_map.items():
+            if phys != 1:
+                self.assertEqual(shrunk_map[bucket], phys)
+
+        with patch.dict(
+            os.environ,
+            {
+                "DB_SHARD_HOSTS": "0=10.0.1.10:6432,2=10.0.1.12:6432,3=10.0.1.13:6432",
+                "DB_SHARD_REPLICA_HOSTS": "0=10.0.1.20:6432,0=10.0.1.21:6432",
+            },
+            clear=False,
+        ):
+            reloaded = importlib.reload(bses_settings)
+            try:
+                self.assertNotIn("shard_1", reloaded.DATABASES)
+                self.assertEqual(reloaded.LOGICAL_SHARD_MAP, shrunk_map)
+                with patch.dict(settings.DATABASES, reloaded.DATABASES, clear=True):
+                    self.assertEqual(
+                        db_router.get_configured_shard_aliases(),
+                        ["shard_0", "shard_2", "shard_3"],
+                    )
+            finally:
+                importlib.reload(bses_settings)

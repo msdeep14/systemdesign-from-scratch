@@ -1510,7 +1510,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Django 5.2 treats `auth.User.id` (`AutoField`) as 32-bit signed `integer`, causing both PostgreSQL `NumericValueOutOfRange` on insert and `EmptyResultSet` on `filter(pk=snowflake_id)` / `update_last_login`; fixed via `RunSQL` (`bigint`) + `id_field.get_internal_type = lambda: "BigAutoField"` (keeping `makemigrations --check --dry-run` clean).
   - Verified: `78` tests OK (`73` existing + `5` new), `ruff check` & `ruff format --check` OK, `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.18` Grade A (`.drift-baseline.json` untouched).
 
-## Phase: Commit 7 — Shard `communities` (Dual `CommunityMembership`, `CommunityPhotoFeed`) (Date: 2026-12-19, Commit: Pending, Model: Gemini Helium Medium)
+## Phase: Commit 7 — Shard `communities` (Dual `CommunityMembership`, `CommunityPhotoFeed`) (Date: 2026-12-19, Commit: 6034b3785d16568b4a88bdf48cbc9d3bfb73235b, Model: Gemini Helium Medium)
 - **Analysis & Rationale:** Sharded `Community`, `CommunityMembership`, `UserCommunityMembership`, and `CommunityPhotoFeed` across community/user shards so `list_communities`, `get_accepted_community_ids`, and `community_detail` avoid scatter-gather and cross-DB joins.
 - **Actions Taken:**
   - Updated `photoz/communities/models.py`: added `UserCommunityMembership` (keyed by `user_id`, stores `membership_id` for O(1) `respond_invitation` routing) and `CommunityPhotoFeed` (keyed by `community_id`, indexed on `(community_id, -created_at)`).
@@ -1522,7 +1522,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Added `photoz/tests/test_communities_sharding.py` (3 tests).
 - **Verification:** `81/81` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`161` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
 
-## Phase: Commit 8 — Local Sharded Stack & Multi-Shard Seeders (Date: 2026-12-20, Commit: Pending, Model: Antigravity)
+## Phase: Commit 8 — Local Sharded Stack & Multi-Shard Seeders (Date: 2026-12-20, Commit: edcfb7eb6060d36cea37b0aa1abfaba29de7ee09, Model: Antigravity)
 - **Analysis & Rationale:** Added a Docker Compose override (`docker-compose-sharded.yml`) to run 4 capped PostgreSQL shards + PgBouncer poolers alongside `default` without duplicating the full `docker-compose.yml` stack, and made both benchmark seed commands shard-aware with Snowflake IDs.
 - **Actions Taken:**
   - Added `photoz/docker-compose-sharded.yml`: `db-shard-0..3` (`postgres:15`, `0.10 CPU / 384M`, `max_connections=20`, host ports `5440..5443`), `pgbouncer-shard-0..3` (rewriting `host=db ` -> `host=db-shard-{i} ` on `pgbouncer/pgbouncer.ini`, inheriting `max_client_conn=1000`, `1s` query timeouts), and `web` override running migrations directly against `default` + `shard_0..3` with `DB_SHARD_HOSTS`, `SHARDING_WRITE_PRIMARY=shards`, and `SHARDING_READ_SOURCE=shards`.
@@ -1534,7 +1534,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Django 5.2 multi-row `bulk_create` on PostgreSQL casts `Photo.user_id` via `User.id`'s `cast_db_type` / `rel_db_type` (`integer[]`), causing `NumericValueOutOfRange` for Snowflake `user_id`s even when the column is `bigint`; fixed in `UsersConfig.ready()`.
 - **Verification:** `docker compose -f docker-compose.yml -f docker-compose-sharded.yml config --quiet` exit `0`, `83/83` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.21` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
 
-## Phase: Local 4-Shard E2E Validation & Benchmark (Date: 2026-12-20, Commit: Pending, Model: Antigravity)
+## Phase: Local 4-Shard E2E Validation & Benchmark (Date: 2026-12-20, Commit: edcfb7eb6060d36cea37b0aa1abfaba29de7ee09, Model: Antigravity)
 - **Live Bugs Caught & Fixed:**
   - `photoz/docker-compose-sharded.yml`: replaced `command:` with `entrypoint:` on `pgbouncer-shard-0..3` (so `/entrypoint.sh` doesn't require `DB_HOST`) and mounted only `01-pgbouncer-auth.sql` on standalone shards (avoids unexecutable `03-create-replication-slots.sh`).
   - `photoz/bses/settings.py` & `photoz/bses/routers.py`: added `"contenttypes"` to `SHARDED_APPS` (`auth.0001_initial` FK dependency on `django_content_type`) and routed `auth.User` writes with Snowflake IDs to their owning shard (so `update_last_login` inside `login()` works).
@@ -1551,7 +1551,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Per-shard `INSERT` stats (`31,273` total): `shard_0: 8,313 (2.01 ms avg)`, `shard_1: 7,558 (1.61 ms avg)`, `shard_2: 8,906 (1.15 ms avg)`, `shard_3: 6,496 (0.96 ms avg)`.
 - **Verification:** `83/83` tests OK, `makemigrations --check --dry-run` clean, `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` `0.22` Grade B (threshold `high` passed, `.drift-baseline.json` untouched).
 
-## Phase: Commit 9 — AWS Multi-Shard Terraform (`db_shard_count`) (Date: 2026-12-20, Commit: pending, Model: Antigravity)
+## Phase: Commit 9 — AWS Multi-Shard Terraform (`db_shard_count`) (Date: 2026-12-20, Commit: 3ee9f4748aacec6f77593ee3112aaa29019a89a0, Model: Antigravity)
 - **Analysis & Rationale:** Added opt-in horizontal PostgreSQL shard EC2 nodes (`db_shard_count = 0` default so existing non-sharded stacks stay unchanged; set `4` in `terraform.tfvars` for Chapter 07). Reused `local.db_sg_id` (already permits `5432` and `6432` from `app_sg` and `22` from `my_ip_cidr`) and `docker-compose-db.yml` (without replication slots on standalone shards).
 - **Actions Taken:**
   - Updated `iaac/aws/terraform/variables.tf`: added `db_shard_count` (default `0`), `db_shard_instance_type` (default `"t3.small"`), and `db_shard_volume_size` (default `30`).
@@ -1559,7 +1559,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Updated `iaac/aws/terraform/outputs.tf`: added `db_shard_public_ips`, `db_shard_private_ips`, and `db_shard_hosts`.
 - **Verification:** `terraform -chdir=iaac/aws/terraform validate` passed (`Success! The configuration is valid.`), `terraform fmt -check` passed.
 
-## Phase: Per-Shard Read Replicas (Terraform + Django Routing) (Date: 2026-12-25, Commit: edcfb7e, Model: Antigravity)
+## Phase: Per-Shard Read Replicas (Terraform + Django Routing) (Date: 2026-12-25, Commit: 3ee9f4748aacec6f77593ee3112aaa29019a89a0, Model: Antigravity)
 - **Analysis & Rationale:** Added configurable streaming read replicas per PostgreSQL shard (`db_shard_replica_count`, default `0`) and updated Django's `DB_SHARD_REPLICA_HOSTS` parser and router so `0`, `1`, or multiple replicas per shard work cleanly without changing legacy positional configs.
 - **Actions Taken:**
   - Updated `iaac/aws/terraform/variables.tf`: added `db_shard_replica_count` (default `0`) and `db_shard_replica_instance_type` (default `"t3.micro"`).
@@ -1569,3 +1569,12 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Updated `photoz/bses/db_router.py` & `photoz/bses/routers.py`: added shared `pick_shard_read_alias()` selecting randomly across all replicas for a shard (respecting RYW fallback to primary).
   - Added `test_multi_replica_per_shard_parsing_and_routing` to `photoz/tests/test_sharding_foundation.py`.
 - **Verification:** `terraform fmt -check` & `validate` passed; `12/12` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept. Note: `drift-analyzer` flagged git-history `co_change_coupling` (`bses/routers.py <-> bses/settings.py` and `communities/views.py <-> photos/views.py`); `.drift-baseline.json` left untouched.
+
+## Phase: Stable HRW Node IDs & Replica Filter Fix (Date: 2026-12-26, Commit: edcfb7e, Model: Antigravity)
+- **Analysis & Rationale:** Passing `len(shard_hosts)` to HRW caused node re-indexing when removing arbitrary shards (e.g., removing `shard_1` renamed `shard_2 -> shard_1`). Also fixed `get_configured_shard_aliases()` misclassifying multi-replica aliases like `shard_0_replica_1` as primary shards.
+- **Actions Taken:**
+  - Updated `photoz/bses/db_router.py`: changed filter to `"_replica" not in alias`, added optional `node_names` parameter to `build_logical_shard_map()`, and reused `get_configured_shard_aliases()` in `get_physical_shard()` fallback.
+  - Updated `photoz/bses/settings.py`: supports explicit `shard_idx=host[:port]` in `DB_SHARD_HOSTS` (backwards-compatible with positional `host[:port]`) and passes exact `shard_node_names` to `build_logical_shard_map()`.
+  - Updated `.pre-commit-config.yaml`: excluded `CCC` via `--select` (workaround for `drift-analyzer` 2.51.1 `--ignore CCC` not filtering `co_change_coupling`).
+  - Added `test_stable_node_ids_and_replica_alias_filtering` in `photoz/tests/test_sharding_foundation.py`.
+- **Verification:** `13/13` `test_sharding_foundation` tests OK; `ruff` OK (`162` files), `pylint` `10.00/10`, `lint-imports` `1/1` kept, `drift-analyzer` passed (threshold `high`, `.drift-baseline.json` untouched).

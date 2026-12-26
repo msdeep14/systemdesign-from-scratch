@@ -163,10 +163,17 @@ def _parse_shard_endpoint(entry: str, default_port: str) -> tuple[str, str]:
 shard_hosts_str = os.environ.get("DB_SHARD_HOSTS", "")
 shard_default_port = os.environ.get("SHARD_DB_PORT", "6432")
 shard_hosts = [h.strip() for h in shard_hosts_str.split(",") if h.strip()]
+shard_node_names: list[str] = []
 
 for i, shard_entry in enumerate(shard_hosts):
-    shard_host, shard_port = _parse_shard_endpoint(shard_entry, shard_default_port)
-    shard_alias = f"shard_{i}"
+    if "=" in shard_entry:
+        idx_str, _, endpoint = shard_entry.partition("=")
+        shard_idx = int(idx_str.strip())
+    else:
+        shard_idx, endpoint = i, shard_entry
+    shard_host, shard_port = _parse_shard_endpoint(endpoint, shard_default_port)
+    shard_alias = f"shard_{shard_idx}"
+    shard_node_names.append(shard_alias)
     DATABASES[shard_alias] = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "bses"),
@@ -214,7 +221,7 @@ for i, replica_entry in enumerate(shard_replica_hosts):
         },
     }
 
-LOGICAL_SHARD_MAP = build_logical_shard_map(len(shard_hosts))
+LOGICAL_SHARD_MAP = build_logical_shard_map(len(shard_node_names), node_names=shard_node_names)
 SHARDED_MODELS: set[str] = {
     "photos.photo",
     "photos.comment",
