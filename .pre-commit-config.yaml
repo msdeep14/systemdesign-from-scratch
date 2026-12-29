@@ -27,6 +27,16 @@ repos:
           # --django-settings-module omitted: pre-commit env lacks project deps (storages, redis, etc.)
           # so django.setup() crashes. CI runs pylint with full settings instead.
 
+      - id: pyright
+        name: pyright
+        entry: bash -c 'if [ -x photoz/venv/bin/pyright ]; then exec photoz/venv/bin/pyright "$@"; else exec pyright "$@"; fi' --
+        language: system
+        types: [python]
+        files: ^photoz/
+        exclude: ^photoz/.*/migrations/.*$
+        args:
+          - "--project=photoz/pyproject.toml"
+
       - id: import-linter
         name: import-linter
         entry: bash -c 'cd photoz && PYTHONPATH=. lint-imports "$@"' --

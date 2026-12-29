@@ -6,3 +6,4 @@
 * [PostgreSQL Horizontal Partitioning](https://www.postgresql.org/docs/current/ddl-partitioning.html)
 * [Data Integrity -- IBM Blog](https://www.ibm.com/think/topics/data-integrity)
 * [PACELC theorem](https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf)
+* [Approximate Nearest Neighbour - MongoDB Blog](https://www.mongodb.com/resources/basics/ann-search)

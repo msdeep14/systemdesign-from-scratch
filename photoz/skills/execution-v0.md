@@ -1643,7 +1643,7 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - Updated `photoz/tests/test_multi_db_sharding.py`: added `photo_detail` -> `add_comment` -> `photo_detail` assertions.
 - **Verification:** `check_sharding_guards.py`, `ruff check`/`format --check`, `pylint` (`10.00/10`), `drift-analyzer` (passed, score `0.23`, `.drift-baseline.json` untouched), and isolated 3-DB `manage.py test tests.test_multi_db_sharding` (`OK`, `11.214s`) all passed.
 
-## Phase: Audit Batch 4 — Replica-Lag Reads, Atomic Writes, Rollback Routing & Full Route Coverage (Date: 2026-12-26, Commit: pending, Model: Gemini Helium)
+## Phase: Audit Batch 4 — Replica-Lag Reads, Atomic Writes, Rollback Routing & Full Route Coverage (Date: 2026-12-26, Commit: dc4ed89cbbc65f7e72373ea3308f70c039f32cf6, Model: Gemini Helium)
 - **Analysis & Rationale:** Closed remaining high-risk sharding gaps (`H1`, `H5`, `H6`, `H9`) and expanded `test_multi_db_sharding.py` to cover all remaining app URL routes and rollback mode against 3 distinct Postgres DBs.
 - **Actions Taken:**
   - `H1`/`H5`: added optional `for_write: bool = False` to `get_user_follower_count`, `get_follower_ids_by_user_id`, `get_users_with_profiles_by_ids` (`users/services.py`), and `get_communities_by_ids` (`communities/services.py`); switched `notifications/services.py` consumer builders, `newsfeed/services.py` fanout/invalidation, `communities/services.py:get_membership_for_user`, and `users/services.py:resolve_user_id_by_username` to `for_write=True`.
@@ -1651,3 +1651,34 @@ Sharded `Notification` by `recipient_id`, removed cross-DB `select_related` join
   - `H9`: added `.using(_default_alias(for_write=False))` to all 6 rollback branches in `photos/services.py` and cleared `ROLLBACK_ALLOWLIST` in `scripts/check_sharding_guards.py`.
   - Expanded `tests/test_multi_db_sharding.py` (split into `_exercise_secondary_routes` and `_exercise_bob_and_cleanup` helpers) to cover `search_users_json`, `upload_story`, `view_story`, `create_community`, `invite_member`, `toggle_follow`, `toggle_like`, `add_comment`, `photo_detail`, `respond_invitation`, `mark_read`, `mark_all_read`, `logout`, `delete_photo`, and rollback `get_feed_photo_ids` (`SHARDING_READ_SOURCE=default`). Also fixed `bob_notif` lookup to filter by `recipient_id=uid_b` and patched `newsfeed.signals.publish_kafka_event`.
 - **Verification:** `check_sharding_guards.py` (empty allowlist), `ruff check`/`format --check` (`165` files), `pylint` (`10.00/10`), `lint-imports` (`1` kept, `0` broken), `drift-analyzer` (passed, score `0.226`, `.drift-baseline.json` untouched), and isolated 3-DB `manage.py test tests.test_multi_db_sharding tests.test_sharding_foundation` (`17/17` OK, `14.351s`) all passed. Left out: `H7` (deleted-author placeholders), `I2` (EC2 boot readiness polling), and auto-running `kafka_setup.py`.
+
+## Phase: Add Pyright Pre-Commit Hook & pyproject Dev Extras (Date: 2026-12-29, Commit: dc4ed89cbbc65f7e72373ea3308f70c039f32cf6, Model: Gemini Helium)
+- **Analysis & Rationale:** Added a local `language: system` Pyright pre-commit hook scoped to staged `photoz/` Python files (excluding `migrations/`) in `basic` mode, without `django-stubs` for now. Moved dev dependencies (including `pyright`) into `[project.optional-dependencies].dev` in `photoz/pyproject.toml` using `packages = []` and `py-modules = []` so `pip install "./photoz[dev]"` works on `pip 24.0` without flat-layout package discovery errors.
+- **Actions Taken:**
+  - Updated `photoz/pyproject.toml`: added `[build-system]`, `[project]`, `[project.optional-dependencies].dev` (existing 8 `requirements-dev.txt` packages plus `pyright`), `[tool.setuptools]` (`packages = []`, `py-modules = []`), and `[tool.pyright]` (`pythonVersion = "3.12"`, `venvPath = "."`, `venv = "venv"`, `extraPaths = ["."]`, `exclude = ["**/migrations", "venv", "staticfiles"]`, `typeCheckingMode = "basic"`).
+  - Updated `.pre-commit-config.yaml`: added local `pyright` hook (`entry: pyright`, `language: system`, `types: [python]`, `files: ^photoz/`, `exclude: ^photoz/.*/migrations/.*$`, `args: ["--project=photoz/pyproject.toml"]`).
+  - Updated `photoz/.gitignore`: ignored `*.egg-info/` and removed `photoz/photoz.egg-info/`.
+  - Installed `pyright 1.1.414` and the other `dev` extras into `photoz/venv` via `./photoz/venv/bin/python -m pip install "./photoz[dev]"`.
+- **Edge Cases & Verification:**
+  - `photoz/venv/bin/pip` and `photoz/venv/bin/activate` still point to `chapter01/bses-v0/venv` (copied venv); the first `pip` run installed `pyright` and `photoz` into `chapter01/bses-v0/venv`, which was immediately uninstalled and confirmed absent (`WARNING: Package(s) not found: photoz, pyright`).
+  - `pre-commit validate-config` passed; `PATH="$PWD/photoz/venv/bin:$PATH" pre-commit run pyright --files photoz/bses/db_router.py photoz/photos/migrations/0001_initial.py` passed (`0 errors`); migration-only and non-`photoz/` files were skipped.
+  - Sample check on `photoz/photos/services.py` and `photoz/users/services.py` reported `121` errors (`99` `reportAttributeAccessIssue` on Django models/`objects`/`_meta`/`user_id`/`User.id`, `10` `reportGeneralTypeIssues` on `transaction.atomic()`, `7` `reportOperatorIssue` on `Q | Q`, `2` `reportMissingImports` for `redis`, plus `1` each `reportCallIssue`, `reportArgumentType`, `reportReturnType`).
+  - `photoz/venv` itself is missing `django-redis`, `redis`, `confluent-kafka`, and `drift-analyzer` (only `dev` extras were installed). Left `photoz/requirements-dev.txt` and `.github/workflows/deploy.yml` untouched.
+
+## Phase: Remove Copied `chapter01` Paths from `photoz/venv` (Date: 2026-12-29, Commit: dc4ed89cbbc65f7e72373ea3308f70c039f32cf6, Model: Gemini Helium)
+- **Analysis & Rationale:** Replaced all hardcoded `chapter01/bses-v0/venv` paths left inside the copied `photoz/venv` scripts and config with `photoz/venv` so `pip`, `activate`, and `pre-commit` stay inside `photoz/venv` without deleting `pip`.
+- **Actions Taken:**
+  - Updated 12 files (`photoz/venv/pyvenv.cfg`, `activate`, `activate.csh`, `activate.fish`, `django-admin`, `gunicorn`, `gunicornc`, `jp.py`, `pip`, `pip3`, `pip3.12`, `sqlformat`) and removed `photoz/venv/bin/__pycache__/jp.cpython-312.pyc`.
+- **Verification:** `grep -rn "chapter01" photoz/venv/bin/ photoz/venv/pyvenv.cfg` returned no matches; `source ./photoz/venv/bin/activate && which python pip pyright && pip --version && pyright --version && pre-commit run pyright --files photoz/bses/db_router.py` all pointed to `photoz/venv` and passed (`pyright... Passed`).
+
+## Phase: Fix `pyright` Hook Lookup Without Active `photoz/venv` (Date: 2026-12-29, Commit: Pending, Model: Gemini Helium)
+- **Analysis & Rationale:** Running `pre-commit` from an unactivated shell (or via `.git/hooks/pre-commit`, whose `INSTALL_PYTHON` still points to `chapter01/bses-v0/venv/bin/python3.12`) failed with `Executable 'pyright' not found` because `photoz/venv/bin` was not on `PATH`.
+- **Actions Taken:**
+  - Updated `.pre-commit-config.yaml`: changed `pyright` hook `entry` to prefer `photoz/venv/bin/pyright` when executable and fall back to `pyright` on `PATH` (matching the `bash -c '... "$@"' --` style used by `import-linter` and `drift-check`).
+- **Verification:** Re-ran `pre-commit validate-config` and `pre-commit run pyright` using `./chapter01/bses-v0/venv/bin/python -m pre_commit` (without `photoz/venv/bin` on `PATH`): `photoz/bses/db_router.py` and `photoz/bses/settings.py` passed, `photoz/photos/migrations/0001_initial.py` was skipped, and `photoz/photos/services.py` failed as expected (confirming filenames are forwarded).
+
+## Phase: Enforce `photoz/` as Only Active Working Copy in `AGENTS.md` (Date: 2026-12-29, Commit: Pending, Model: Gemini Helium)
+- **Analysis & Rationale:** Recorded an explicit rule in `AGENTS.md` forbidding running, installing into, or verifying against `chapter01/` (or any other chapter's `venv/`), after the previous turn incorrectly used `chapter01/bses-v0/venv/bin/python -m pre_commit` to simulate an unactivated shell.
+- **Actions Taken:**
+  - Updated `AGENTS.md`: added the `photoz/`-only rule under `Tool Execution & Environment Context (CRITICAL)` (also listing `pyright`), and changed the `chapter01/bses-v0/skills/` examples to `photoz/skills/`.
+- **Verification:** Re-ran `pre-commit validate-config` and `pre-commit run pyright` via `./photoz/venv/bin/python -m pre_commit` (without `photoz/venv/bin` on `PATH`): `photoz/bses/db_router.py` and `photoz/bses/settings.py` passed, and `photoz/photos/migrations/0001_initial.py` was skipped.

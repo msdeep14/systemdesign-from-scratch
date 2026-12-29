@@ -1,3 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photoz"
+version = "0.0.0"
+requires-python = ">=3.12"
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.5.0",
+    "pylint>=3.2.0",
+    "pylint-django>=2.5.5",
+    "pre-commit>=3.7.0",
+    "import-linter",
+    "django-extensions",
+    "pydot",
+    "flower",
+    "pyright",
+]
+
+[tool.setuptools]
+packages = []
+py-modules = []
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
@@ -40,3 +66,11 @@ disable = [
     "R0903",  # too-few-public-methods: middleware classes intentionally have one method
     "R1702",  # too-many-nested-blocks: Redis cache-promise flow is intentionally complex
 ]
+
+[tool.pyright]
+pythonVersion = "3.12"
+venvPath = "."
+venv = "venv"
+extraPaths = ["."]
+exclude = ["**/migrations", "venv", "staticfiles"]
+typeCheckingMode = "basic"

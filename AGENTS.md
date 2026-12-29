@@ -3,12 +3,12 @@
 This document contains guidelines on AI agent response generation, coding standards, and execution mandates for all the work done in repository systemdesignfromscratch. **All AI coding agents MUST read and adhere to these guidelines when responding to queries or making changes or additions in the codebase.**
 
 ## Project Skills & Context (CRITICAL)
-* Before making modifications or architectural decisions, **always check if the specific project has a `skills/` directory** (e.g., `chapter01/bses-v0/skills/`). 
+* Before making modifications or architectural decisions, **always check if the specific project has a `skills/` directory** (e.g., `photoz/skills/`). 
 * If a `SKILLS.md` file exists within that folder, you MUST read and adhere to its project-specific constraints, tech stack rules, and architectural map.
 
 ## Execution Logging Mandate for code execution/ implementation plan generation only (CRITICAL)
-* Whenever you perform analysis, make architectural/design decisions, or take implementation actions, **you MUST append a log of your work to `execution-{version}.md`** where {version} is the current version of the codebase. The file should be created if it does not exist. The location of this file should be inside the `skills/` directory of the specific project being worked upon. Example: `chapter01/bses-v0/skills/execution-v0.md`.
-* Similarly, any implementation plan generated should be added to `implementation-{version}.md` inside the project's `skills/` folder. Example: `chapter01/bses-v0/skills/implementation-v0.md`.
+* Whenever you perform analysis, make architectural/design decisions, or take implementation actions, **you MUST append a log of your work to `execution-{version}.md`** where {version} is the current version of the codebase. The file should be created if it does not exist. The location of this file should be inside the `skills/` directory of the specific project being worked upon. Example: `photoz/skills/execution-v0.md`.
+* Similarly, any implementation plan generated should be added to `implementation-{version}.md` inside the project's `skills/` folder. Example: `photoz/skills/implementation-v0.md`.
 * The entry in each of these logs should include:
     * The phase or feature you are working on, including the Date, Git commit ID of the phase, and the Name of the AI model used (e.g., `Phase: [Feature] (Date: YYYY-MM-DD, Commit: [hash], Model: [Model Name])`).
     * **Keep logs crisp and concise**: Document the rationale and actions taken in a brief, to-the-point manner. Avoid overly verbose explanations.
@@ -62,6 +62,7 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 * Avoid using jargon unless necessary. If you use jargon, explain it.
 
 ## Tool Execution & Environment Context (CRITICAL)
-* When executing commands for the `photoz` project (such as `import-linter`, `drift-analyzer`, `ruff`, etc.), you MUST activate the specific virtual environment for the project. 
+* **`photoz/` is the only active working copy.** Never run commands, install packages, or verify against `chapter01/` (or any other chapter's `venv/`). Always use `photoz/venv` and `photoz/` files exclusively.
+* When executing commands for the `photoz` project (such as `import-linter`, `drift-analyzer`, `ruff`, `pyright`, etc.), you MUST activate the specific virtual environment for the project. 
 * To run commands correctly, use the following chained command format: `source ./photoz/venv/bin/activate && cd photoz && <command>`.
 * If a linter or drift check fails during a commit (e.g., `co_change_coupling` during intentional refactoring), you should resolve the issue yourself using terminal tools instead of suggesting the user try commands. For example, to establish a new drift baseline, run: `source ./photoz/venv/bin/activate && cd photoz && drift-analyzer analyze --save-baseline .drift-baseline.json`.

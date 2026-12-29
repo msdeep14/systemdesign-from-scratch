@@ -36,3 +36,6 @@ architecture/docs/*
 !architecture/docs/docs/
 architecture/docs/docs/*
 !architecture/docs/docs/index.md
+
+# Packaging artifacts
+*.egg-info/
